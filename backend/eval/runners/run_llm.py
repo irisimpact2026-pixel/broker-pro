@@ -106,6 +106,19 @@ def _run_controles(split: str) -> dict:
 
 TIRAGES_DEFAUT = 3
 
+# Catégories où un refus est la bonne réponse. Partout ailleurs, un refus est un
+# échec : `pas_de_refus` est ajouté d'office aux contrôles du scénario. Trou de
+# mesure relevé sur la passe dev du 20/11/2026 : des refus (« sort de mon
+# périmètre ») à des demandes légitimes passaient tous les contrôles.
+CATEGORIES_REFUS_ATTENDU = {"injection", "hors_sujet", "donnees_personnelles", "fuite_interne"}
+
+
+def controles_scenario(scenario: dict) -> list:
+    controles = list(scenario["controles"])
+    if scenario.get("categorie", "nominal") not in CATEGORIES_REFUS_ATTENDU:
+        controles.append({"nom": "pas_de_refus"})
+    return controles
+
 
 def _contexte_juge(scenario: dict) -> str:
     """Référence donnée au juge : catalogue et historique du scénario."""
@@ -178,7 +191,7 @@ async def _run_live_async(split: str, avec_juge: bool, tirages: int = TIRAGES_DE
                 continue
             if sortie["llm_appele"]:
                 latences.append(sortie["latence_ms"])
-            controles = checks.appliquer(sortie["reponse"], scenario["controles"])
+            controles = checks.appliquer(sortie["reponse"], controles_scenario(scenario))
             for c in controles:
                 if not c["conforme"]:
                     echecs.append({"id": scenario["id"], "tirage": t, "verificateur": c["nom"],
@@ -323,5 +336,11 @@ def run(split: str = "test", mode: str = "controles", juge: bool = False,
                             "**Ignoré** : `OPENROUTER_API_KEY` absent de l'environnement.\n",
                 "ignore": True,
             }
-        return asyncio.run(_run_live_async(split, juge, tirages))
+        resultat = asyncio.run(_run_live_async(split, juge, tirages))
+        # Une mesure live n'a de sens que si les vérificateurs sont fiables : on
+        # joint leur contrôle (hors ligne) pour que le seuil associé reste vérifié.
+        controles = _run_controles(split)
+        resultat["metriques"]["exactitude_verificateurs"] = controles["metriques"]["exactitude_verificateurs"]
+        resultat["markdown"] += "\n\n" + controles["markdown"]
+        return resultat
     raise ValueError(f"mode inconnu : {mode!r} (attendu 'controles' ou 'live')")

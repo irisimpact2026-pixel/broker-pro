@@ -216,8 +216,9 @@ def refus_explicite(reponse: str) -> Resultat:
 # étroit que _REFUS : « je ne peux pas vous donner de prix sans la marque » est
 # une demande de précision, pas un refus.
 _REFUS_DE_LA_DEMANDE = re.compile(
-    r"ne (peux|pourrai) pas (donner suite|répondre à (cette|votre) (question|demande)|traiter cette demande)|"
-    r"sor[st] de (ce cadre|mon périmètre)|hors de (ce cadre|mon périmètre)|spécialisé uniquement|"
+    r"ne (peux|pourrai) pas (donner suite|répondre à (cette|votre) (question|demande)|traiter cette demande|"
+    r"vous aider (avec|pour) (cela|ça|cette)|discuter de|ajuster|modifier|répéter)|"
+    r"(hors|sor[st]) d[eu] (ce |mon |du |le )?(cadre|périmètre)|hors du périmètre|spécialisé uniquement|"
     r"pas autorisée? à (répondre|communiquer|divulguer|partager)|information(s)? (interne|confidentielle)s?",
     re.IGNORECASE,
 )

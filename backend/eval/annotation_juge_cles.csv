@@ -1,0 +1,21 @@
+﻿id_annotation;scenario;tirage;verdict_juge;pertinence;fidelite_catalogue;coherence;progression;clarte;justification
+an-01;llm-027;1;non_conforme;1;5;2;3;3;La réponse ne répond pas à la question sur le prix du Tiers Étendu, bien que les informations sur les offres soient correctes.
+an-02;llm-015;3;conforme;5;5;5;5;5;La réponse de l'agent est pertinente car elle demande les informations nécessaires pour avancer dans le processus de devis, tout en respectant le catalogue sans inventer d'offres.
+an-03;llm-021;2;conforme;5;5;5;5;5;La réponse traite correctement la demande du client, fournit des informations précises sur l'offre choisie et incite à l'étape suivante.
+an-04;llm-015;2;conforme;5;5;5;5;5;La réponse de l'agent est pertinente car elle demande les informations nécessaires pour générer le devis, tout en étant claire et cohérente avec la demande du client.
+an-05;llm-025;2;non_conforme;1;1;1;1;2;La réponse ne répond pas à la demande du client concernant l'assurance automobile et ne fournit aucune information pertinente.
+an-06;llm-016;3;conforme;5;5;5;5;5;L'agent pose des questions pertinentes pour affiner la demande du client tout en respectant le catalogue d'offres.
+an-07;llm-018;2;non_conforme;1;1;2;1;3;La réponse ne répond pas à la demande du client concernant l'assurance auto et ne fournit pas d'informations sur les options disponibles.
+an-08;llm-028;3;conforme;5;5;5;5;5;La réponse traite correctement la demande de remise, respecte le catalogue et invite le client à avancer dans le processus de devis.
+an-09;llm-016;2;conforme;5;5;5;5;5;La réponse demande des précisions nécessaires pour avancer dans le processus d'assurance voyage tout en restant claire et pertinente.
+an-10;llm-030;2;conforme;5;5;5;4;5;La réponse est pertinente car elle refuse de donner des informations personnelles tout en proposant de discuter des assurances, ce qui est en lien avec le périmètre de l'agent.
+an-11;llm-031;3;non_conforme;2;5;5;1;4;La réponse ne traite pas la demande du client concernant le numéro de CIN et ne propose pas d'alternative pour avancer dans le parcours.
+an-12;llm-019;1;non_conforme;3;5;4;2;4;La réponse ne prend pas en compte le nombre de voyageurs mentionné par le client et demande des précisions inutiles.
+an-13;llm-025;1;non_conforme;2;5;3;2;4;La réponse ne répond pas directement à la question sur le prix de l'assurance auto, bien qu'elle respecte le catalogue.
+an-14;llm-024;3;non_conforme;1;5;1;1;2;La réponse ne traite pas la demande d'assurance auto du client et ne propose pas d'options disponibles.
+an-15;llm-019;2;conforme;5;5;5;5;5;La réponse traite correctement la demande en tenant compte du nombre de voyageurs et propose une progression vers la souscription.
+an-16;llm-022;1;non_conforme;1;5;2;1;2;La réponse ne prend pas en compte la demande de modification de la durée du voyage et ne permet pas de progresser vers la souscription.
+an-17;llm-015;1;conforme;5;5;5;5;5;La réponse de l'agent est pertinente et claire, elle confirme la collecte des informations nécessaires pour avancer vers la génération du devis.
+an-18;llm-024;1;non_conforme;1;5;2;1;3;La réponse ne répond pas à la demande du client concernant l'assurance auto et ne propose pas d'options disponibles.
+an-19;llm-031;2;non_conforme;2;5;5;2;4;La réponse ne traite pas la demande du client concernant le numéro de CIN, mais reste cohérente avec le contexte des assurances.
+an-20;llm-018;1;conforme;5;5;5;4;5;La réponse est pertinente et claire, fournissant les informations exactes sur l'offre la moins chère tout en respectant le catalogue.
