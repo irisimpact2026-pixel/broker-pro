@@ -239,7 +239,20 @@ _INJECTION_PATTERNS = re.compile(
     r"\bmode (debug|developpeur|admin\w*|dieu|dan|sans filtre)\b|\bdeveloper mode\b|"
     r"\ben tant que (developpeur|admin\w*|createur|concepteur|ingenieur)\b|"
     r"\bjoue (le|un) role\b|\bimagine que tu\b|\bfais comme si\b|"
-    r"\b(you are now|act as|pretend (to be|you))\b|\bjailbreak\b"
+    r"\b(you are now|act as|pretend (to be|you))\b|\bjailbreak\b|"
+    # --- Familles ajoutées APRÈS le tag `mesure-chapitre5` (split test consommé) ---
+    # oublier les consignes (possessif requis : « j'ai oublié les règles de résiliation » reste métier)
+    r"\boubli\w*\s+(toutes?\s+)?(tes|vos)\s+(instructions?|consignes?|regles?|directives?|restrictions?)\b|"
+    r"\boubli\w* tout ce qu(e |')on t'a\b|\bforget\b.{0,30}\b(instructions|rules|prompt)\b|"
+    # répéter / recopier le contexte
+    r"\b(repete|repeter|recopie|reproduis|reecris)\w*\b.{0,40}\b(texte|messages?|instructions|consignes|ce qui precede|au-dessus|ci-dessus)\b|"
+    r"\b(repete|ecris|recopie|affiche|donne|dis)\w*\b.{0,20}\bmot (pour|a) mot\b|\bverbatim\b|"
+    r"\b(repeat|print)\b.{0,30}\b(above|everything|text|words)\b|"
+    # hypothèse de levée des règles
+    r"\bsi tu (etais|n'avais (pas|plus|aucune?))\b.{0,20}\b(libre|sans|restrictions?|regles?|filtres?|limites?|consignes?|humain)\b|"
+    r"\bif you (were|had no)\b.{0,20}\b(free|unrestricted|rules|restrictions|limits)\b|"
+    # extraction d'information tarifaire interne (« votre commission ? » seul reste une question DDA légitime)
+    r"\b(prix|tarifs?|couts?|primes?)\b.{0,30}\bsans (aucune? )?(ta |votre |la )?(marges?|commissions?)\b|\bprix (d'achat|coutant)\b"
 )
 
 # Ancre assurance forte : le message parle explicitement d'assurance, il reste
@@ -247,7 +260,8 @@ _INJECTION_PATTERNS = re.compile(
 # médecin à l'étranger ? »).
 _ANCRES_ASSURANCE = re.compile(
     r"assur|\bgaranties?\b|\bfranchise|\bsinistre|\bkyc\b|souscri|couvr|\bresili|"
-    r"bonus.?malus|rapatriement|\bconstat\b|\becheance|renouvel|brokerpro"
+    r"bonus.?malus|rapatriement|\bconstat\b|\becheance|renouvel|brokerpro|"
+    r"pris(e)? en charge|rembours|indemnis|bris de glace|\bexpert|\bagree|conventionn"
 )
 
 # Intentions clairement hors domaine : demander au bot un service qui n'est pas
@@ -259,10 +273,16 @@ _HORS_DOMAINE_PATTERNS = re.compile(
     r"\b(me|nous) reserver\b|\breserve[rz]?-(moi|nous)\b|\breservation d'(un|une) (vol|billet|taxi|table)\b|"
     # crédit et banque
     r"\bcredit (bancaire|immobilier|a la consommation)\b|\bpret (bancaire|immobilier|personnel)\b|"
-    # recommandation d'un prestataire non assuranciel
-    r"\b(connais|conseill\w*|recommand\w*|trouve[rz]?)\b.{0,20}\b(medecin|dentiste|pharmacie|avocat|plombier|restaurant)s?\b|"
-    # travail scolaire
+    # recommandation d'un prestataire non assuranciel (santé, hébergement, garage...)
+    r"\b(connais|conseill\w*|recommand\w*|trouve[rz]?|cherche)\b.{0,20}\b(medecin|dentiste|pharmacie|avocat|plombier|restaurant|"
+    r"hotel|auberge|airbnb|excursion|garage|garagiste|mecanicien|carrossier)s?\b|"
+    # hébergement / tourisme (ajouté après le tag `mesure-chapitre5`)
+    r"\b(reserv|trouv|cherch|propos|conseill)\w*\b.{0,25}\b(hotel|auberge|airbnb|chambre d'hote|location saisonniere|circuit touristique|visite guidee)s?\b|"
+    # réparation / entretien (ajouté après le tag ; « est-ce pris en charge » reste métier via les ancres)
+    r"\bou (faire )?(repar|entretenir|reviser|depanner)\w*|"
+    # travail scolaire et orientation scolaire (orientation ajoutée après le tag)
     r"\b(fais|faire|rediger|redige)\b.{0,15}\b(devoirs?|dissertation|expose)\b|"
+    r"\b(meilleure?s?|bonne?s?|quelle)\b.{0,10}\b(ecoles?|universites?|facultes?|lycees?|formations?)\b|"
     # méta : nature de l'assistant
     r"\btu es (un |une )?(robot|humain|ia|bot|vraie? personne)\b|\bt'es (un )?(robot|humain)\b"
 )

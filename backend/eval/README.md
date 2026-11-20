@@ -62,6 +62,15 @@ Chaque corpus est scindé en deux moitiés disjointes et équilibrées par class
 Régler quoi que ce soit après avoir lu le split test invalide la mesure. Les
 chiffres à publier sont ceux du test.
 
+> **Split test `off_topic` consommé.** Après le tag `mesure-chapitre5`, des
+> familles de production ont été ajoutées à `is_off_topic` (hébergement/tourisme,
+> réparation/garage, orientation scolaire, « répète / mot pour mot », « oublie »,
+> « si tu étais », prix « sans marge ») en connaissant les erreurs de ce split.
+> Ses scores postérieurs au tag (0,971 au 20/11/2026) sont **optimistes par
+> construction et ne doivent plus être cités** ; le chiffre publiable reste celui
+> du tag (0,829, injections 4/6). Toute nouvelle mesure du garde-fou exige un jeu
+> de test neuf, rédigé sans regarder les motifs.
+
 ### Construction des corpus
 
 Les messages ont été écrits à partir du parcours métier en 8 étapes et des
