@@ -11,18 +11,67 @@ from app.core.config import settings
 
 # ─── Routing intentions ───────────────────────────────────────────────────────
 
+# Chaque agent reçoit un score = somme des poids des motifs reconnus dans le
+# message ; le score le plus élevé l'emporte. Un motif spécifique (« compar »,
+# « renouvel ») pèse plus qu'un mot générique (« assurance », « comment ») :
+# un message de suivi qui mentionne « contrat » n'est plus capté par l'agent
+# documents au seul motif que sa règle figure plus haut dans la table.
+FORT, MOYEN, FAIBLE = 3, 2, 1
+
+# Table des règles : (motif, poids) -> agent.
 INTENT_ROUTING = {
-    r"salut|bonjour|aide|comment|étape|workflow|orientat|bonsoir|allô|hello": "agent_1",
-    r"compar|quelle offre|meilleur|différence|catalogue|différentes offres": "agent_2",
-    r"prime|tarif|combien|coût|prix|risque|profil|montant|assurance|véhicule|voiture|auto|moto|sportage|clio|golf|cv|kia|peugeot|renault|volkswagen|toyota|hyundai|"
-    r"voyage|voyager|étranger|schengen|visa|séjour|destination|europe|omra|hajj|pèlerinage|vacances": "agent_3",
-    r"générer|devis|police|contrat|document|signer|télécharger|attestation|je prends|je choisis|je confirme|je valide|souscrire|j'accepte": "agent_4",
-    r"échéance|renouvellement|rappel|fidélisation|prochaine|expir": "agent_5",
-    r"rapport|statistique|bilan|activité|performance|kpi|tableau de bord": "agent_6",
+    # agent_1 — accueil, orientation
+    (r"workflow|orientat|étape", FORT): "agent_1",
+    (r"salut|bonjour|bonsoir|allô|hello", MOYEN): "agent_1",
+    (r"aide|comment", FAIBLE): "agent_1",
+    # agent_2 — comparaison
+    (r"compar|quelle offre|meilleur|différence|catalogue|différentes offres", FORT): "agent_2",
+    # agent_3 — collecte & tarification
+    (r"prime|tarif|combien|coût|prix|montant", MOYEN): "agent_3",
+    (r"sportage|clio|golf|kia|peugeot|renault|volkswagen|toyota|hyundai", MOYEN): "agent_3",
+    (r"voyage|voyager|étranger|schengen|visa|séjour|destination|europe|omra|hajj|pèlerinage|vacances", MOYEN): "agent_3",
+    (r"risque|profil|assurance|véhicule|voiture|auto|moto|cv", FAIBLE): "agent_3",
+    # agent_4 — documents & souscription
+    (r"générer|signer|télécharger|attestation", FORT): "agent_4",
+    (r"je prends|je choisis|je confirme|je valide|souscrire|j'accepte", FORT): "agent_4",
+    (r"devis|document", MOYEN): "agent_4",
+    (r"police|contrat", FAIBLE): "agent_4",
+    # agent_5 — suivi, échéances
+    (r"échéance|renouvellement|rappel|fidélisation|expir", FORT): "agent_5",
+    (r"prochaine", FAIBLE): "agent_5",
+    # agent_6 — reporting
+    (r"rapport|statistique|bilan|kpi|tableau de bord|performance", FORT): "agent_6",
+    (r"activité", MOYEN): "agent_6",
 }
 
+# Départage à score égal : l'intention la plus spécifique d'abord, l'accueil
+# (qui est aussi l'agent de repli) en dernier. Ordre fixe => routage déterministe.
+PRIORITE_DEPARTAGE = ("agent_5", "agent_6", "agent_2", "agent_4", "agent_3", "agent_1")
 
 AGENT_DEFAUT = "agent_1"
+
+_REGLES_COMPILEES = [
+    (re.compile(motif), poids, agent) for (motif, poids), agent in INTENT_ROUTING.items()
+]
+assert set(PRIORITE_DEPARTAGE) == set(INTENT_ROUTING.values()), "PRIORITE_DEPARTAGE doit couvrir tous les agents"
+
+
+def scorer_intentions(message: str) -> dict:
+    """Score de chaque agent : somme des poids des motifs présents dans le message."""
+    texte = (message or "").lower()
+    scores = dict.fromkeys(PRIORITE_DEPARTAGE, 0)
+    for motif, poids, agent in _REGLES_COMPILEES:
+        if motif.search(texte):
+            scores[agent] += poids
+    return scores
+
+
+def _meilleur_agent(scores: dict) -> Optional[str]:
+    """Agent au score maximal (départage par PRIORITE_DEPARTAGE), None si aucun motif."""
+    meilleur = max(scores.values(), default=0)
+    if meilleur <= 0:
+        return None
+    return next(agent for agent in PRIORITE_DEPARTAGE if scores[agent] == meilleur)
 
 
 def detect_intent_explain(message: str) -> tuple:
@@ -35,10 +84,9 @@ def detect_intent_explain(message: str) -> tuple:
     sans elle, le taux de rappel de l'agent par défaut est artificiellement
     parfait puisqu'il absorbe silencieusement tous les messages non reconnus.
     """
-    msg_lower = (message or "").lower()
-    for pattern, agent in INTENT_ROUTING.items():
-        if re.search(pattern, msg_lower):
-            return agent, True
+    agent = _meilleur_agent(scorer_intentions(message))
+    if agent is not None:
+        return agent, True
     return AGENT_DEFAUT, False
 
 
