@@ -83,6 +83,8 @@ def _run_controles(split: str) -> dict:
     for nom, v in sorted(par_verificateur.items()):
         lignes.append(f"| `{nom}` | {v['ok']} | {v['n']} |")
     lignes.append(erreurs_md(erreurs, ["id", "verificateur", "attendu", "obtenu", "detail"]))
+    from eval.judge import accord_md
+    lignes.append(accord_md())
 
     return {
         "nom": NOM,
@@ -277,9 +279,19 @@ async def _run_live_async(split: str, avec_juge: bool, tirages: int = TIRAGES_DE
         lignes += ["", "> Complément aux vérificateurs, non une mesure autonome : notes non "
                        "calibrées tant que `judge.accord_humain` n'a pas été mesuré sur vos "
                        "propres annotations — voir `eval/judge.py`."]
+        famille_juge = modele_juge().split("/")[0]
+        famille_evalue = settings.OPENROUTER_MODEL.split("/")[0]
         if modele_juge() == settings.OPENROUTER_MODEL:
             lignes.append("> **Attention** : le juge est le modèle évalué (auto-évaluation). "
                           "Définir `EVAL_JUDGE_MODEL` pour un juge distinct.")
+        elif famille_juge != famille_evalue:
+            lignes.append(f"> Juge `{modele_juge()}` (famille `{famille_juge}`) d'une autre famille "
+                          f"que le modèle évalué `{settings.OPENROUTER_MODEL}` (famille `{famille_evalue}`) : "
+                          "limite le biais d'auto-préférence d'un modèle pour ses propres sorties.")
+        lignes.append("> Correctif du 20/11/2026 : auparavant, `EVAL_JUDGE_MODEL` était ignoré — "
+                      "`judge.noter` passait par `call_llm`, qui utilisait toujours `OPENROUTER_MODEL` à "
+                      "température 0.7. Toute note de juge antérieure était donc une **auto-évaluation "
+                      "par Llama 3.1 8B, non reproductible**, et ne doit pas être citée.")
 
     lignes.append(erreurs_md(echecs, ["id", "tirage", "verificateur", "detail", "extrait"],
                              "Contrôles en échec (détail par tirage)"))
