@@ -854,8 +854,8 @@ async def send_message(
         response_text = OFF_TOPIC_RESPONSE
         action_result = None
     else:
-        # Détection d'intention et routing normal
-        agent = detect_intent(body.message)
+        # Détection d'intention et routing normal (thread : le repli LLM est un appel HTTP synchrone)
+        agent = await asyncio.to_thread(detect_intent, body.message)
 
         # Construction du contexte (inclut contexte_collecte + produit pour agent_3)
         contrat_id = str(conversation.contrat_en_cours_id) if conversation.contrat_en_cours_id else None

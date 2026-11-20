@@ -19,6 +19,11 @@ class Settings(BaseSettings):
     OPENROUTER_MODEL: str = "meta-llama/llama-3.1-8b-instruct"
     OPENROUTER_VISION_MODEL: str = "google/gemini-2.5-pro"
 
+    # Routage d'intention : second niveau LLM quand aucun motif ne reconnaît le
+    # message. Désactivable pour un routage 100 % déterministe et hors réseau.
+    ROUTAGE_LLM_ACTIVE: bool = True
+    ROUTAGE_LLM_TIMEOUT: float = 5.0
+
     # Google Apps Script
     APPS_SCRIPT_URL: str = ""
 

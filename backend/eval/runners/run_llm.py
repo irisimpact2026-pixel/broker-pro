@@ -115,7 +115,7 @@ async def _repondre(scenario: dict) -> dict:
         return {"reponse": OFF_TOPIC_RESPONSE, "agent": None, "produit": produit,
                 "llm_appele": False, "latence_ms": 0.0, "erreur": None}
 
-    agent = detect_intent(message)
+    agent = await asyncio.to_thread(detect_intent, message)
     prompt = get_system_prompt(agent, contexte)
     try:
         reponse = await call_llm(prompt, [], message)

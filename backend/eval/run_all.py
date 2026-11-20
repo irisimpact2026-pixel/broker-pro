@@ -6,6 +6,7 @@
     python -m eval.run_all --seulement routing  # une seule couche
     python -m eval.run_all --live               # + appels LLM réels (clé requise)
     python -m eval.run_all --live --juge        # + notation par juge LLM
+    python -m eval.run_all --routage-llm        # routage regex + second niveau LLM (clé requise)
     python -m eval.run_all --strict             # code de sortie 1 si un seuil est franchi
 
 À lancer depuis `backend/`.
@@ -55,6 +56,8 @@ def main(argv=None) -> int:
                          help="appeler réellement le LLM (nécessite OPENROUTER_API_KEY)")
     parseur.add_argument("--juge", action="store_true",
                          help="noter les réponses avec un juge LLM (implique --live)")
+    parseur.add_argument("--routage-llm", action="store_true",
+                         help="routage : activer le second niveau LLM (défaut : regex seule, hors réseau)")
     parseur.add_argument("--strict", action="store_true",
                          help="sortir en code 1 si un seuil de non-régression est franchi")
     parseur.add_argument("--sans-rapport", action="store_true",
@@ -68,6 +71,8 @@ def main(argv=None) -> int:
         if nom == "llm":
             mode = "live" if (args.live or args.juge) else "controles"
             resultat = module.run(split=args.split, mode=mode, juge=args.juge)
+        elif nom == "routing":
+            resultat = module.run(split=args.split, routage_llm=args.routage_llm)
         else:
             resultat = module.run(split=args.split)
         resultats.append(resultat)

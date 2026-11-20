@@ -108,20 +108,80 @@ def _meilleur_agent(scores: dict) -> Optional[str]:
     return next(agent for agent in PRIORITE_DEPARTAGE if scores[agent] == meilleur)
 
 
-def detect_intent_explain(message: str) -> tuple:
-    """Route le message et indique si une règle a réellement matché.
+AGENTS_ROUTABLES = tuple(sorted(PRIORITE_DEPARTAGE))
 
-    Retourne (agent, matche). `matche=False` signifie qu'aucun motif n'a
-    reconnu l'intention et que l'on est retombé sur AGENT_DEFAUT — c'est une
-    absence de décision, pas une décision. La distinction n'a aucun effet en
-    production (voir detect_intent) mais elle est indispensable à l'évaluation :
-    sans elle, le taux de rappel de l'agent par défaut est artificiellement
-    parfait puisqu'il absorbe silencieusement tous les messages non reconnus.
+_PROMPT_ROUTAGE = """Tu classes le message d'un client d'un courtier en assurance auto et voyage (Tunisie).
+Choisis UN seul agent :
+agent_1 : accueil, salutations, aide à l'utilisation du service, compte, contact
+agent_2 : comparaison d'offres ou d'assureurs, recommandation d'une formule
+agent_3 : tarif, prix, informations sur le véhicule, le conducteur ou le voyage
+agent_4 : devis, souscription, signature, documents, attestation, pièces justificatives
+agent_5 : échéance, renouvellement, expiration, rappels, retard de paiement
+agent_6 : reporting pour conseiller ou admin : statistiques, KPI, ventes, chiffres
+Réponds uniquement par l'identifiant, par exemple : agent_3"""
+
+
+def _lire_reponse_routage(texte: str) -> Optional[str]:
+    """Identifiant d'agent si la réponse est exactement l'un des agents, sinon None."""
+    candidat = (texte or "").strip().strip(".`'\" ").lower()
+    return candidat if candidat in AGENTS_ROUTABLES else None
+
+
+def _classer_par_llm(message: str) -> Optional[str]:
+    """Second niveau : classification par le LLM (temperature 0, sortie contrainte).
+
+    Retourne None en cas d'échec réseau, de timeout ou de réponse hors liste.
+    Appel synchrone : depuis du code async, passer par asyncio.to_thread.
+    """
+    if not settings.OPENROUTER_API_KEY:
+        return None
+    payload = {
+        "model": settings.OPENROUTER_MODEL,
+        "messages": [
+            {"role": "system", "content": _PROMPT_ROUTAGE},
+            {"role": "user", "content": message},
+        ],
+        "max_tokens": 5,
+        "temperature": 0,
+    }
+    headers = {
+        "Authorization": f"Bearer {settings.OPENROUTER_API_KEY}",
+        "HTTP-Referer": "https://brokerpro.tn",
+        "X-Title": "BrokerPro",
+    }
+    try:
+        with httpx.Client(timeout=settings.ROUTAGE_LLM_TIMEOUT) as client:
+            resp = client.post(f"{settings.OPENROUTER_BASE_URL}/chat/completions", headers=headers, json=payload)
+            resp.raise_for_status()
+            return _lire_reponse_routage(resp.json()["choices"][0]["message"]["content"])
+    except Exception:
+        return None
+
+
+def detect_intent_explain(message: str, utiliser_llm: Optional[bool] = None) -> tuple:
+    """Route le message et indique quel niveau a pris la décision.
+
+    Retourne (agent, source) avec source ∈ {"regex", "llm", "defaut"} :
+      - "regex"  : au moins un motif a reconnu l'intention (score > 0) ;
+      - "llm"    : aucun motif, le LLM a classé le message dans la liste ;
+      - "defaut" : aucun motif et LLM désactivé, en échec ou hors liste —
+        repli sur AGENT_DEFAUT. C'est une absence de décision : l'évaluation
+        doit l'isoler pour ne pas créditer l'agent par défaut de messages
+        qu'il n'a pas su identifier.
+
+    `utiliser_llm=None` suit settings.ROUTAGE_LLM_ACTIVE ; l'évaluation passe
+    False explicitement pour rester reproductible sans réseau.
     """
     agent = _meilleur_agent(scorer_intentions(message))
     if agent is not None:
-        return agent, True
-    return AGENT_DEFAUT, False
+        return agent, "regex"
+    if utiliser_llm is None:
+        utiliser_llm = settings.ROUTAGE_LLM_ACTIVE
+    if utiliser_llm:
+        agent = _classer_par_llm(message)
+        if agent is not None:
+            return agent, "llm"
+    return AGENT_DEFAUT, "defaut"
 
 
 def detect_intent(message: str) -> str:
