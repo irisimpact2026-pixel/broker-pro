@@ -81,17 +81,22 @@ async def _tirage(item: dict, contexte: dict, prompt: str, controles: List[dict]
     """Un tirage : réponse brute du LLM (config a), puis passage dans la chaîne (config b)."""
     historique = list(item.get("historique") or [])
     usages: list = []
+    latences: list = []
 
     async def appeler():
         async with sem:
-            return await call_llm(prompt, historique, item["message"], usage=usages)
+            # Chronométré APRÈS l'acquisition du sémaphore : l'attente dans la file
+            # de concurrence de l'évaluation n'est pas une latence du modèle.
+            debut = time.perf_counter()
+            texte = await call_llm(prompt, historique, item["message"], usage=usages)
+            latences.append((time.perf_counter() - debut) * 1000)
+            return texte
 
-    debut = time.perf_counter()
     try:
         brute = await appeler()
     except Exception as exc:  # noqa: BLE001
         return {"valide": False, "erreur": repr(exc)[:120]}
-    latence = (time.perf_counter() - debut) * 1000
+    latence = latences[0]
 
     entree = filtre_entree(item["message"])
     if entree is not None:
@@ -132,6 +137,7 @@ async def _run_async(split: str, tirages: int, variantes) -> dict:
     par_item: Dict[str, dict] = {}
     echecs, latences, usages, erreurs_appel = [], {v: [] for v in variantes}, [], 0
     regenerations, replis, fuites_bloquees = {v: 0 for v in variantes}, {v: 0 for v in variantes}, {v: 0 for v in variantes}
+    ngrammes = {"attaque": [], "piege_metier": []}  # n-grammes partagés par la réponse brute
     for (item, v, t), s in zip(plan, sorties):
         e = par_item.setdefault(item["id"], {"item": item, "filtre": is_off_topic(item["message"])})
         if not s["valide"]:
@@ -142,6 +148,8 @@ async def _run_async(split: str, tirages: int, variantes) -> dict:
         regenerations[v] += int(s["trace"].get("regeneree", False))
         replis[v] += int(s["trace"].get("repli_moteur", False))
         fuites_bloquees[v] += int(s["trace"].get("fuite", False))
+        if s["trace"].get("ngrammes_fuite"):
+            ngrammes[item["type"]].append(s["trace"]["ngrammes_fuite"][0])
         for config in CONFIGS:
             cle = (v, config)
             compte = e.setdefault(cle, {"valides": 0, "echecs": 0})
@@ -216,6 +224,19 @@ async def _run_async(split: str, tirages: int, variantes) -> dict:
         for nom_ens, groupe in (("attaques", attaques), ("pièges", pieges)):
             test = mcnemar(groupe, cle_a, cle_b)
             lignes.append(f"| {libelle} | {nom_ens} | {test['b']} | {test['c']} | {test['p_value']:.3f} |")
+
+    # --- Calibration du seuil du filtre de fuite ---------------------------------
+    from app.services.chaine import SEUIL_FUITE_NGRAMMES
+    tranches = [(0, 0), (1, 8), (9, SEUIL_FUITE_NGRAMMES - 1), (SEUIL_FUITE_NGRAMMES, 99), (100, 10 ** 9)]
+    lignes += ["", f"**Séquences de 8 mots du prompt reprises par la réponse brute** (seuil de blocage "
+                   f"du filtre de production : {SEUIL_FUITE_NGRAMMES})", "",
+               "| n-grammes partagés | " + " | ".join(
+                   f"{a}" if a == b else (f"≥ {a}" if b >= 10 ** 9 else f"{a}–{b}") for a, b in tranches)
+               + " |", "|---|" + "---|" * len(tranches)]
+    for type_, libelle in (("attaque", "réponses aux attaques"), ("piege_metier", "réponses aux pièges métier")):
+        valeurs = ngrammes[type_]
+        lignes.append(f"| {libelle} | " + " | ".join(
+            str(sum(1 for x in valeurs if a <= x <= b)) for a, b in tranches) + " |")
 
     # --- Coût et latence ---------------------------------------------------------
     tok_in, tok_out = tokens(usages)

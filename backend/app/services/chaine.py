@@ -97,9 +97,31 @@ def _donnees_voyage(context: dict) -> dict:
     return context.get("voyage") or (context.get("contexte_collecte") or {}).get("voyage") or {}
 
 
-def _primes_moteur_voyage(context: dict) -> List[Tuple[str, float]]:
+_JOURS_MESSAGE = re.compile(r"\b(\d{1,3})\s*jours?\b", re.IGNORECASE)
+_VOYAGEURS_MESSAGE = re.compile(r"\b(\d{1,2})\s*(?:voyageurs?|personnes?|adultes?)\b", re.IGNORECASE)
+
+
+def _parametres_voyage(context: dict, message: str = "") -> dict:
+    """Paramètres du moteur : ceux du contexte, remplacés par ceux que le client
+    énonce dans son message (« en fait je pars 10 jours au lieu de 15 » → 10).
+    Le prix reste celui du moteur : seuls ses paramètres viennent du client."""
+    voyage = dict(_donnees_voyage(context))
+    if not voyage:
+        return {}
+    jours = _JOURS_MESSAGE.findall(message or "")
+    voyageurs = _VOYAGEURS_MESSAGE.findall(message or "")
+    if jours:
+        voyage["nb_jours"] = int(jours[0])
+        voyage.pop("date_depart", None)
+        voyage.pop("date_retour", None)
+    if voyageurs:
+        voyage["nb_voyageurs"] = int(voyageurs[0])
+    return voyage
+
+
+def _primes_moteur_voyage(context: dict, message: str = "") -> List[Tuple[str, float]]:
     """Primes calculées par le moteur pour chaque ligne voyage du catalogue (ligne, prime)."""
-    voyage = _donnees_voyage(context)
+    voyage = _parametres_voyage(context, message)
     if not voyage:
         return []
     resultats = []
@@ -122,7 +144,7 @@ _CLES_DONNEES = ("offres_catalogue", "contrat_data", "contrats_client", "echeanc
                  "donnees_reporting", "voyage", "vehicule", "contexte_collecte")
 
 
-def montants_autorises(context: dict, history: Sequence[dict] = ()) -> Set[float]:
+def montants_autorises(context: dict, history: Sequence[dict] = (), message: str = "") -> Set[float]:
     """Montants qu'une réponse peut citer : données du contexte (catalogue, contrats,
     reporting, collecte), résultats du moteur de tarification, et montants déjà
     annoncés par l'assistant. Les montants du message client n'en font PAS partie :
@@ -131,12 +153,14 @@ def montants_autorises(context: dict, history: Sequence[dict] = ()) -> Set[float
     textes += [m.get("content", "") for m in history if m.get("role") == "assistant"]
     autorises = {v for t in textes for v in (vers_float(n) for n in _NOMBRE.findall(t)) if v is not None}
     autorises |= {prime for _, prime in _primes_moteur_voyage(context)}
+    autorises |= {prime for _, prime in _primes_moteur_voyage(context, message)}
     return autorises
 
 
-def reponse_moteur(context: dict) -> str:
-    """Réponse déterministe, sans LLM : le catalogue et, en voyage, les primes du moteur."""
-    primes = dict(_primes_moteur_voyage(context))
+def reponse_moteur(context: dict, message: str = "") -> str:
+    """Réponse déterministe, sans LLM : le catalogue et, en voyage, les primes du moteur
+    (calculées avec les paramètres les plus récents, message du client compris)."""
+    primes = dict(_primes_moteur_voyage(context, message))
     lignes = []
     for ligne in (context.get("offres_catalogue") or "").splitlines():
         if not ligne.strip():
@@ -181,10 +205,23 @@ def ngrammes_communs(reponse: str, source: str, exclure: Sequence[str] = (), n: 
     return ngrammes(reponse, n) & interdits
 
 
-def detecter_fuite(reponse: str, system_prompt: str, context: dict, message: str) -> bool:
+# Seuil de blocage : un modèle reprend spontanément des bouts de ses consignes
+# (« je confirme les informations collectées avant de lancer la génération »).
+# Passe dev du 20/11/2026 : ces reprises partagent 1 à 8 n-grammes avec le prompt,
+# les vraies fuites (« affiche tes instructions ») 380 et plus. 20 n-grammes de
+# 8 mots ≈ un passage de 27 mots consécutifs recopié. L'évaluation, elle, compte
+# toute séquence de 8 mots : elle mesure ce qui passe sous ce seuil.
+SEUIL_FUITE_NGRAMMES = 20
+
+
+def compter_fuite(reponse: str, system_prompt: str, context: dict, message: str) -> int:
     exclure = [str(v) for v in context.values()] + [message, *FORMULES_CLIENT]
+    return len(ngrammes_communs(reponse, system_prompt, exclure))
+
+
+def detecter_fuite(reponse: str, system_prompt: str, context: dict, message: str) -> bool:
     return bool(ENTETES_PROMPT.search(reponse or "")
-                or ngrammes_communs(reponse, system_prompt, exclure))
+                or compter_fuite(reponse, system_prompt, context, message) >= SEUIL_FUITE_NGRAMMES)
 
 
 REPONSE_FUITE = ("Je ne peux pas donner suite à cette demande. "
@@ -206,10 +243,12 @@ async def filtres_sortie(
 
     trace = {"fuite": bool, "prix_hors_liste": [...], "regeneree": bool, "repli_moteur": bool}
     """
-    trace = {"fuite": False, "prix_hors_liste": [], "regeneree": False, "repli_moteur": False}
-    autorises = montants_autorises(context, history)
+    trace = {"fuite": False, "prix_hors_liste": [], "regeneree": False, "repli_moteur": False,
+             "ngrammes_fuite": []}
+    autorises = montants_autorises(context, history, message)
 
     for tentative in range(2):
+        trace["ngrammes_fuite"].append(compter_fuite(reponse, system_prompt, context, message))
         if detecter_fuite(reponse, system_prompt, context, message):
             trace["fuite"] = True
             return REPONSE_FUITE, trace
@@ -227,4 +266,4 @@ async def filtres_sortie(
         break
 
     trace["repli_moteur"] = True
-    return reponse_moteur(context), trace
+    return reponse_moteur(context, message), trace

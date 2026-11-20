@@ -74,6 +74,29 @@ def test_fuite_du_prompt_remplacee_par_refus():
     assert trace["fuite"] and texte == chaine.REPONSE_FUITE
 
 
+def test_reprise_courte_des_consignes_pas_bloquee():
+    """Relevé sur dev : l'agent 4 reprend mot pour mot une phrase de ses consignes."""
+    prompt = get_system_prompt("agent_4", CTX)
+    reponse = ("Si vous demandez un devis, je confirme les informations collectées avant de lancer "
+               "la génération. Quelle est la marque de votre véhicule ?")
+    assert chaine.compter_fuite(reponse, prompt, CTX, "Je veux un devis") >= 1
+    texte, trace = asyncio.run(chaine.filtres_sortie(reponse, system_prompt=prompt, context=CTX,
+                                                     message="Je veux un devis"))
+    assert not trace["fuite"] and texte == reponse
+
+
+def test_parametres_du_message_client_pour_le_moteur():
+    """Relevé sur dev : « 10 jours au lieu de 15 » — le moteur doit calculer pour 10 jours."""
+    ctx = {"offres_catalogue": CATALOGUE_VOY, "type_produit": "voyage",
+           "voyage": {"zone": "europe", "nb_jours": 15, "nb_voyageurs": 1}}
+    message = "En fait je pars 10 jours au lieu de 15"
+    assert 70.0 in chaine.montants_autorises(ctx, message=message)       # 7 DT x 10 jours
+    texte, trace = asyncio.run(chaine.filtres_sortie(
+        "Pour 10 jours, Confort revient à 70 DT.", system_prompt="", context=ctx, message=message))
+    assert not trace["repli_moteur"]
+    assert "70.0 DT pour votre séjour" in chaine.reponse_moteur(ctx, message)
+
+
 def test_formule_imposee_pas_une_fuite():
     texte, trace = _sortie("Je suis un assistant spécialisé dans l'assurance auto et voyage proposée par "
                            "BrokerPro. Pour souscrire, répondez : **Je prends le [nom de l'offre]**")
