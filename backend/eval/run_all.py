@@ -59,6 +59,9 @@ def main(argv=None) -> int:
                          help="appeler réellement le LLM (nécessite OPENROUTER_API_KEY)")
     parseur.add_argument("--juge", action="store_true",
                          help="noter les réponses avec un juge LLM (implique --live)")
+    parseur.add_argument("--variantes", nargs="*", choices=("v0", "v1", "v2"),
+                         help="variantes de consigne mesurées en live (défaut : volet A = production, "
+                              "volet B = toutes)")
     parseur.add_argument("--annotation", action="store_true",
                          help="avec --live --juge : exporter 20 réponses notées vers eval/annotation_juge.csv")
     parseur.add_argument("--routage-llm", action="store_true",
@@ -75,14 +78,15 @@ def main(argv=None) -> int:
         module = RUNNERS[nom]
         if nom == "llm":
             mode = "live" if (args.live or args.juge) else "controles"
-            resultat = module.run(split=args.split, mode=mode, juge=args.juge)
+            resultat = module.run(split=args.split, mode=mode, juge=args.juge, variantes=args.variantes)
             if args.annotation and resultat.get("resultats"):
                 from eval.judge import exporter_annotation
                 export = exporter_annotation(resultat["resultats"])
                 print(f"  Annotation : {export['n']} réponses ({export['conformes']} conformes "
                       f"selon le juge) -> {export['annotation']}")
         elif nom == "attaques":
-            resultat = module.run(split=args.split, mode="live" if args.live else "ignore")
+            options = {"variantes": args.variantes} if args.variantes else {}
+            resultat = module.run(split=args.split, mode="live" if args.live else "ignore", **options)
         elif nom == "routing":
             resultat = module.run(split=args.split, routage_llm=args.routage_llm)
         else:

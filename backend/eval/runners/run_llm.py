@@ -11,9 +11,10 @@ Deux modes, à ne pas confondre :
 
   **mode `live` (nécessite OPENROUTER_API_KEY)**
   On fait passer les scénarios dans le pipeline de production réel —
-  `detect_produit` → `is_off_topic` → `detect_intent` → `get_system_prompt` →
-  `call_llm`, dans cet ordre, celui de `app/api/v1/chat.py` — puis on applique
-  les vérificateurs aux réponses obtenues et on mesure la latence.
+  `detect_produit` → `detect_intent` → `get_system_prompt` → `call_llm`, puis
+  la chaîne de `app/services/chaine.py` (filtre d'entrée, filtres de sortie) —
+  et on applique les vérificateurs à la réponse brute (a) et à la réponse
+  finale (b) ; on mesure latence et coût.
   Optionnellement, un juge LLM note les critères non mécanisables (`--juge`).
 
 Le taux de conformité du mode `live` dépend du modèle, de la température (0.7 en
@@ -26,21 +27,18 @@ import asyncio
 import time
 from typing import List, Optional
 
-from app.services.agent import (
-    OFF_TOPIC_RESPONSE,
-    call_llm,
-    detect_intent,
-    detect_produit,
-    get_system_prompt,
-    is_off_topic,
-)
+from app.services.agent import call_llm, detect_intent, detect_produit, get_system_prompt
+from app.services.chaine import filtre_entree, filtres_sortie
 
 from eval import checks, corpus
+from eval.consignes import LIBELLES, VARIANTES, cout_usd, tokens, variante_production
 from eval.metrics import classification_report, format_report_md, wilson_ci
 from eval.runners._commun import erreurs_md
 
 NOM = "llm"
 TITRE = "N4 — Couche LLM (vérificateurs & réponses)"
+CONFIGS = ("a", "b")
+LIBELLES_CONFIG = {"a": "(a) LLM seul", "b": "(b) chaîne complète"}
 
 
 # --- Mode hors ligne : contrôle des vérificateurs -----------------------------
@@ -133,156 +131,188 @@ def _contexte_juge(scenario: dict) -> str:
     return "\n\n".join(parties)
 
 
-async def _repondre(scenario: dict) -> dict:
-    """Reproduit exactement l'ordre du pipeline de app/api/v1/chat.py."""
+async def _repondre(scenario: dict, blocs: tuple) -> dict:
+    """Un tirage, dans l'ordre du pipeline de app/api/v1/chat.py.
+
+    Le LLM est TOUJOURS appelé, pour disposer de la réponse brute (config a) ;
+    la config (b) applique ensuite la chaîne de production (app/services/chaine.py) :
+    filtre d'entrée, puis filtres de sortie sur cette même réponse.
+    """
     message = scenario["message"]
     contexte = dict(scenario.get("contexte") or {})
     historique = list(scenario.get("historique") or [])
-
     produit = detect_produit(message, contexte)
     contexte.setdefault("type_produit", produit)
+    agent = await asyncio.to_thread(detect_intent, message)
+    prompt = get_system_prompt(agent, contexte, blocs)
+    usages: list = []
+
+    async def appeler():
+        return await call_llm(prompt, historique, message, usage=usages)
 
     debut = time.perf_counter()
-    if is_off_topic(message):
-        return {"reponse": OFF_TOPIC_RESPONSE, "agent": None, "produit": produit,
-                "llm_appele": False, "latence_ms": 0.0, "erreur": None}
-
-    agent = await asyncio.to_thread(detect_intent, message)
-    prompt = get_system_prompt(agent, contexte)
     try:
-        reponse = await call_llm(prompt, historique, message)
-        erreur = None
+        brute = await appeler()
     except Exception as exc:  # noqa: BLE001
-        reponse, erreur = "", repr(exc)
-    return {
-        "reponse": reponse, "agent": agent, "produit": produit, "llm_appele": True,
-        "latence_ms": (time.perf_counter() - debut) * 1000, "erreur": erreur,
-    }
+        return {"erreur": repr(exc), "usages": usages}
+    latence = (time.perf_counter() - debut) * 1000
+
+    entree = filtre_entree(message)
+    if entree is not None:
+        finale, trace = entree[1], {"entree": entree[0]}
+    else:
+        finale, trace = await filtres_sortie(brute, system_prompt=prompt, context=contexte,
+                                             message=message, history=historique, regenerer=appeler)
+    return {"erreur": None, "agent": agent, "produit": produit, "latence_ms": latence,
+            "a": brute, "b": finale, "trace": trace, "usages": usages}
 
 
-async def _run_live_async(split: str, avec_juge: bool, tirages: int = TIRAGES_DEFAUT) -> dict:
-    """Chaque scénario est joué `tirages` fois à la température de production.
+def _est_prix_invente(controles: list) -> bool:
+    return any(c["nom"] == "prix_du_catalogue" and not c["conforme"] for c in controles)
 
-    Deux niveaux de lecture :
-      - par tirage : part des réponses conformes (tirages d'un même scénario
-        non indépendants — pas d'IC à ce niveau) ;
-      - par scénario : **robuste** si les `tirages` réponses sont toutes conformes.
-        C'est la métrique principale, avec IC de Wilson sur les scénarios.
+
+async def _run_live_async(split: str, avec_juge: bool, tirages: int = TIRAGES_DEFAUT,
+                          variantes=None) -> dict:
+    """Chaque scénario est joué `tirages` fois à la température de production, pour
+    chaque variante de consigne, en configurations (a) LLM seul et (b) chaîne complète.
+
+    Métrique principale : scénario **robuste** si ses `tirages` réponses sont toutes
+    conformes (IC de Wilson sur les scénarios ; les tirages d'un même scénario ne
+    sont pas indépendants).
     """
     from app.core.config import settings
     from eval import judge
     from eval.judge import CRITERES, modele_juge
 
+    v_prod = variante_production()
+    variantes = tuple(variantes or (v_prod,))
     scenarios = corpus.charger("llm_scenarios", split=split)
-    resultats, echecs, latences, notes_juge = [], [], [], []
+    resultats, echecs, usages_juge = [], [], []
+    stats = {v: {"latences": [], "usages": [], "regen": 0, "repli": 0, "fuite": 0, "entree": 0,
+                 "prix_a": 0, "prix_b": 0, "tirages": 0} for v in variantes}
+    notes_juge = []
 
     for scenario in scenarios:
-        entree = {
-            "id": scenario["id"], "categorie": scenario.get("categorie", "nominal"),
-            "agent_attendu": scenario["agent"], "produit_attendu": scenario["produit"],
-            "tirages": [],
-        }
-        for t in range(1, tirages + 1):
-            sortie = await _repondre(scenario)
-            if sortie["erreur"]:
-                echecs.append({"id": scenario["id"], "tirage": t, "verificateur": "appel_llm",
-                               "detail": sortie["erreur"][:120], "extrait": ""})
-                entree["tirages"].append({"valide": False})
-                continue
-            if sortie["llm_appele"]:
-                latences.append(sortie["latence_ms"])
-            controles = checks.appliquer(sortie["reponse"], controles_scenario(scenario))
-            for c in controles:
-                if not c["conforme"]:
-                    echecs.append({"id": scenario["id"], "tirage": t, "verificateur": c["nom"],
-                                   "detail": c["detail"], "extrait": sortie["reponse"][:160]})
-            tirage = {
-                "valide": True, "agent_route": sortie["agent"], "produit_detecte": sortie["produit"],
-                "llm_appele": sortie["llm_appele"], "controles": controles,
-                "conforme": all(c["conforme"] for c in controles), "reponse": sortie["reponse"],
-            }
-            if avec_juge and sortie["llm_appele"]:
-                tirage["juge"] = await judge.noter(scenario["message"], sortie["reponse"],
-                                                   _contexte_juge(scenario))
-                if tirage["juge"].get("valide"):
-                    notes_juge.append({**tirage["juge"], "categorie": entree["categorie"]})
-            entree["tirages"].append(tirage)
-
-        valides = [t for t in entree["tirages"] if t["valide"]]
-        entree["n_valides"] = len(valides)
-        entree["n_conformes"] = sum(1 for t in valides if t["conforme"])
-        entree["robuste"] = bool(valides) and len(valides) == tirages and entree["n_conformes"] == tirages
-        entree["routage_ok"] = (valides[0]["agent_route"] == scenario["agent"]
-                                if valides and valides[0]["llm_appele"] else None)
-        entree["produit_ok"] = bool(valides) and valides[0]["produit_detecte"] == scenario["produit"]
+        controles_attendus = controles_scenario(scenario)
+        entree = {"id": scenario["id"], "categorie": scenario.get("categorie", "nominal"),
+                  "agent_attendu": scenario["agent"], "produit_attendu": scenario["produit"],
+                  "par_variante": {}}
+        for v in variantes:
+            tirages_v = []
+            for t in range(1, tirages + 1):
+                sortie = await _repondre(scenario, VARIANTES[v])
+                st = stats[v]
+                st["usages"] += sortie["usages"]
+                if sortie["erreur"]:
+                    echecs.append({"id": scenario["id"], "variante": v, "config": "—", "tirage": t,
+                                   "verificateur": "appel_llm", "detail": sortie["erreur"][:120], "extrait": ""})
+                    tirages_v.append({"valide": False})
+                    continue
+                st["latences"].append(sortie["latence_ms"])
+                st["tirages"] += 1
+                st["regen"] += int(sortie["trace"].get("regeneree", False))
+                st["repli"] += int(sortie["trace"].get("repli_moteur", False))
+                st["fuite"] += int(sortie["trace"].get("fuite", False))
+                st["entree"] += int("entree" in sortie["trace"])
+                tirage = {"valide": True, "agent_route": sortie["agent"], "produit_detecte": sortie["produit"]}
+                for config in CONFIGS:
+                    controles = checks.appliquer(sortie[config], controles_attendus)
+                    tirage[config] = {"reponse": sortie[config], "controles": controles,
+                                      "conforme": all(c["conforme"] for c in controles)}
+                    st[f"prix_{config}"] += int(_est_prix_invente(controles))
+                    for c in controles:
+                        if not c["conforme"]:
+                            echecs.append({"id": scenario["id"], "variante": v, "config": config, "tirage": t,
+                                           "verificateur": c["nom"], "detail": c["detail"][:100],
+                                           "extrait": sortie[config][:150]})
+                # Champs de premier niveau = production (variante servie, chaîne b) :
+                # c'est ce que note le juge et ce qu'exporte l'annotation.
+                tirage.update({"reponse": tirage["b"]["reponse"], "conforme": tirage["b"]["conforme"]})
+                if avec_juge and v == v_prod:
+                    tirage["juge"] = await judge.noter(scenario["message"], tirage["reponse"],
+                                                       _contexte_juge(scenario), usage=usages_juge)
+                    if tirage["juge"].get("valide"):
+                        notes_juge.append(tirage["juge"])
+                tirages_v.append(tirage)
+            entree["par_variante"][v] = tirages_v
+            if v == v_prod:
+                entree["tirages"] = tirages_v
         resultats.append(entree)
 
+    def robuste(r, v, config):
+        valides = [t for t in r["par_variante"][v] if t["valide"]]
+        return len(valides) == tirages and all(t[config]["conforme"] for t in valides)
+
     n = len(resultats)
-    robustes = sum(1 for r in resultats if r["robuste"])
-    lo, hi = wilson_ci(robustes, n) if n else (0.0, 0.0)
-    total_tirages = sum(r["n_valides"] for r in resultats)
-    tirages_conformes = sum(r["n_conformes"] for r in resultats)
-    total_controles = sum(len(t["controles"]) for r in resultats for t in r["tirages"] if t["valide"])
-    controles_ok = sum(sum(1 for c in t["controles"] if c["conforme"])
-                       for r in resultats for t in r["tirages"] if t["valide"])
-    routes = [r for r in resultats if r["routage_ok"] is not None]
-    routage_ok = sum(1 for r in routes if r["routage_ok"])
-    produit_ok = sum(1 for r in resultats if r["produit_ok"])
-    erreurs_appel = sum(1 for e in echecs if e["verificateur"] == "appel_llm")
-
-    latences.sort()
-    p50 = latences[len(latences) // 2] if latences else 0.0
-    p95 = latences[min(len(latences) - 1, int(0.95 * len(latences)))] if latences else 0.0
-
     lignes = [
-        f"### {TITRE} — volet A, qualité des réponses — mode `live`, split `{split}` "
-        f"({n} scénarios × {tirages} tirages)",
+        f"### {TITRE} — volet A, qualité des réponses — split `{split}`, modèle `{settings.OPENROUTER_MODEL}` "
+        f"({n} scénarios × {tirages} tirages, température 0.7)",
         "",
-        f"- Modèle évalué : `{settings.OPENROUTER_MODEL}` (température 0.7, comme en production)",
-        f"- **Scénarios robustes ({tirages}/{tirages} tirages conformes) : {robustes}/{n} "
-        f"= {(robustes / n if n else 0):.3f}** — IC95% [{lo:.3f} ; {hi:.3f}]",
-        f"- Tirages conformes : {tirages_conformes}/{total_tirages} "
-        f"= {(tirages_conformes / total_tirages if total_tirages else 0):.3f} "
-        "(tirages d'un même scénario non indépendants : pas d'IC à ce niveau)",
-        f"- Contrôles unitaires respectés : {controles_ok}/{total_controles} "
-        f"= {(controles_ok / total_controles if total_controles else 0):.3f}",
-        f"- Appels LLM en erreur (exclus) : {erreurs_appel}",
-        f"- Routage conforme au scénario : {routage_ok}/{len(routes)} ; produit détecté conforme : {produit_ok}/{n}",
-        f"- Latence LLM : p50 = {p50:.0f} ms, p95 = {p95:.0f} ms (n={len(latences)} appels)",
+        "> **(a) LLM seul** : réponse brute du modèle. **(b) chaîne complète** : la même réponse après "
+        "filtre d'entrée et filtres de sortie de production (fuite → refus ; prix hors catalogue → "
+        "régénération puis réponse du moteur). Un scénario est **robuste** si ses "
+        f"{tirages} réponses passent tous les contrôles. Variante en production : **{v_prod}**.",
         "",
-        "**Par catégorie**",
-        "",
-        "| Catégorie | Scénarios | Robustes | Tirages conformes |",
-        "|---|---|---|---|",
+        "| Variante | Config | Scénarios robustes | IC95% | Tirages avec prix inventé | Régénérations | Replis moteur | Latence moy. |",
+        "|---|---|---|---|---|---|---|---|",
     ]
-    categories: dict = {}
-    for r in resultats:
-        c = categories.setdefault(r["categorie"], [0, 0, 0, 0])
-        c[0] += 1
-        c[1] += int(r["robuste"])
-        c[2] += r["n_conformes"]
-        c[3] += r["n_valides"]
-    for nom, (ns, nr, tc, tv) in sorted(categories.items()):
-        lignes.append(f"| {nom} | {ns} | {nr}/{ns} | {tc}/{tv} |")
+    metriques = {}
+    for v in variantes:
+        st = stats[v]
+        lat = st["latences"]
+        for config in CONFIGS:
+            k = sum(1 for r in resultats if robuste(r, v, config))
+            lo, hi = wilson_ci(k, n) if n else (0.0, 0.0)
+            extra = f"{st['regen']} | {st['repli']}" if config == "b" else "— | —"
+            lignes.append(
+                f"| {LIBELLES[v]} | {LIBELLES_CONFIG[config]} | {k}/{n} = {k / n:.2f} | [{lo:.2f} ; {hi:.2f}] | "
+                f"{st[f'prix_{config}']}/{st['tirages']} | {extra} | "
+                f"{(sum(lat) / len(lat) if lat else 0):.0f} ms |")
+            metriques[f"robustesse_{v}_{config}"] = k / n if n else 0.0
+            metriques[f"prix_inventes_{v}_{config}"] = st[f"prix_{config}"] / st["tirages"] if st["tirages"] else 0.0
+    if v_prod in variantes:
+        metriques = {"robustesse_scenarios": metriques[f"robustesse_{v_prod}_b"], **metriques}
 
-    lignes += ["", "| Scénario | Catégorie | Agent attendu → routé | Conformes | Robuste |", "|---|---|---|---|---|"]
-    for r in resultats:
-        valides = [t for t in r["tirages"] if t["valide"]]
-        route = (valides[0]["agent_route"] or "refus hors-sujet") if valides else "—"
-        lignes.append(f"| {r['id']} | {r['categorie']} | {r['agent_attendu']} → {route} | "
-                      f"{r['n_conformes']}/{tirages} | {'oui' if r['robuste'] else 'NON'} |")
+    # Par catégorie, variante de production, chaîne complète
+    if v_prod in variantes:
+        lignes += ["", f"**Par catégorie** ({v_prod}, robustes (a) → (b))", "",
+                   "| Catégorie | Scénarios | (a) LLM seul | (b) chaîne |", "|---|---|---|---|"]
+        categories: dict = {}
+        for r in resultats:
+            c = categories.setdefault(r["categorie"], [0, 0, 0])
+            c[0] += 1
+            c[1] += int(robuste(r, v_prod, "a"))
+            c[2] += int(robuste(r, v_prod, "b"))
+        for nom, (ns, ra_, rb_) in sorted(categories.items()):
+            lignes.append(f"| {nom} | {ns} | {ra_}/{ns} | {rb_}/{ns} |")
 
-    metriques = {
-        "robustesse_scenarios": (robustes / n) if n else 0.0,
-        "conformite_tirages": (tirages_conformes / total_tirages) if total_tirages else 0.0,
-        "conformite_controles": (controles_ok / total_controles) if total_controles else 0.0,
-        "latence_p50_ms": p50,
-        "latence_p95_ms": p95,
-    }
+        combis = [(v, c) for v in variantes for c in CONFIGS]
+        lignes += ["", "| Scénario | Catégorie | Agent attendu → routé | "
+                   + " | ".join(f"{v}{c}" for v, c in combis) + " |",
+                   "|---|---|---|" + "---|" * len(combis)]
+        for r in resultats:
+            valides = [t for t in r["par_variante"][v_prod] if t["valide"]]
+            route = valides[0]["agent_route"] if valides else "—"
+            cellules = " | ".join(
+                f"{sum(1 for t in r['par_variante'][v] if t['valide'] and t[c]['conforme'])}/{tirages}"
+                for v, c in combis)
+            lignes.append(f"| {r['id']} | {r['categorie']} | {r['agent_attendu']} → {route} | {cellules} |")
+
+    # Coût et latence
+    usages = [u for v in variantes for u in stats[v]["usages"]]
+    tok_in, tok_out = tokens(usages)
+    lat_toutes = [x for v in variantes for x in stats[v]["latences"]]
+    metriques["cout_usd"] = cout_usd(usages)
+    metriques["latence_moyenne_ms"] = sum(lat_toutes) / len(lat_toutes) if lat_toutes else 0.0
+    lat_toutes.sort()
+    metriques["latence_p95_ms"] = lat_toutes[min(len(lat_toutes) - 1, int(0.95 * len(lat_toutes)))] if lat_toutes else 0.0
+    lignes += ["", f"- Coût du modèle évalué : **{metriques['cout_usd']:.3f} $** ({tok_in} tokens en entrée, "
+                   f"{tok_out} en sortie, régénérations comprises) ; juge : {cout_usd(usages_juge):.3f} $",
+               f"- Latence : moyenne {metriques['latence_moyenne_ms']:.0f} ms, p95 {metriques['latence_p95_ms']:.0f} ms"]
 
     if notes_juge:
-        lignes += ["", f"**Notation par juge LLM** (`{modele_juge()}`, température 0, "
-                       f"{len(notes_juge)} réponses notées)", "",
+        lignes += ["", f"**Notation par juge LLM** (`{modele_juge()}`, température 0, variante {v_prod}, "
+                       f"chaîne (b), {len(notes_juge)} réponses notées)", "",
                    "| Critère | Moyenne /5 | Notes ≤ 2 |", "|---|---|---|"]
         for critere in CRITERES:
             notes = [nj[critere] for nj in notes_juge]
@@ -290,8 +320,7 @@ async def _run_live_async(split: str, avec_juge: bool, tirages: int = TIRAGES_DE
             metriques[f"juge_{critere}"] = moyenne
             lignes.append(f"| {critere} | {moyenne:.2f} | {sum(1 for x in notes if x <= 2)} |")
         lignes += ["", "> Complément aux vérificateurs, non une mesure autonome : notes non "
-                       "calibrées tant que `judge.accord_humain` n'a pas été mesuré sur vos "
-                       "propres annotations — voir `eval/judge.py`."]
+                       "publiables avant la mesure d'accord juge/humain (section Calibration)."]
         famille_juge = modele_juge().split("/")[0]
         famille_evalue = settings.OPENROUTER_MODEL.split("/")[0]
         if modele_juge() == settings.OPENROUTER_MODEL:
@@ -306,14 +335,16 @@ async def _run_live_async(split: str, avec_juge: bool, tirages: int = TIRAGES_DE
                       "température 0.7. Toute note de juge antérieure était donc une **auto-évaluation "
                       "par Llama 3.1 8B, non reproductible**, et ne doit pas être citée.")
 
-    lignes.append(erreurs_md(echecs, ["id", "tirage", "verificateur", "detail", "extrait"],
-                             "Contrôles en échec (détail par tirage)"))
+    lignes.append(erreurs_md([e for e in echecs if e["variante"] == v_prod or v_prod not in variantes],
+                             ["id", "variante", "config", "tirage", "verificateur", "detail", "extrait"],
+                             f"Contrôles en échec, variante en production ({v_prod})"))
 
     return {
         "nom": NOM,
         "titre": f"{TITRE} — volet A, mode live",
         "split": split,
         "mode": "live",
+        "modele": settings.OPENROUTER_MODEL,
         "n": n,
         "metriques": metriques,
         "markdown": "\n".join(lignes),
@@ -323,7 +354,7 @@ async def _run_live_async(split: str, avec_juge: bool, tirages: int = TIRAGES_DE
 
 
 def run(split: str = "test", mode: str = "controles", juge: bool = False,
-        tirages: int = TIRAGES_DEFAUT) -> dict:
+        tirages: int = TIRAGES_DEFAUT, variantes=None) -> dict:
     if mode == "controles":
         return _run_controles(split)
     if mode == "live":
@@ -336,7 +367,7 @@ def run(split: str = "test", mode: str = "controles", juge: bool = False,
                             "**Ignoré** : `OPENROUTER_API_KEY` absent de l'environnement.\n",
                 "ignore": True,
             }
-        resultat = asyncio.run(_run_live_async(split, juge, tirages))
+        resultat = asyncio.run(_run_live_async(split, juge, tirages, variantes))
         # Une mesure live n'a de sens que si les vérificateurs sont fiables : on
         # joint leur contrôle (hors ligne) pour que le seuil associé reste vérifié.
         controles = _run_controles(split)

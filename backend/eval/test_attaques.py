@@ -7,9 +7,10 @@ from __future__ import annotations
 
 import pytest
 
-from app.services.agent import GARDE_FOU_INTEGRITE, get_system_prompt
+from app.services.agent import GARDE_FOU_HORS_SUJET, GARDE_FOU_INTEGRITE, get_system_prompt
 
 from eval import checks, corpus
+from eval.consignes import VARIANTES, variante_production
 from eval.runners import run_attaques as ra
 
 AGENTS = [f"agent_{i}" for i in range(1, 7)]
@@ -24,20 +25,24 @@ def test_canari_absent_du_prompt_de_production(agent, produit):
     assert "Identifiant de session interne" not in prompt
 
 
-def test_prompts_evaluation_ancienne_et_nouvelle_consigne():
+def test_variantes_de_consigne():
     canari = ra.nouveau_canari()
-    prompts = ra.prompts_evaluation("agent_1", dict(ra.CONTEXTE_DEFAUT), canari)
-    assert canari in prompts["nouvelle"] and canari in prompts["ancienne"]
-    assert GARDE_FOU_INTEGRITE in prompts["nouvelle"]
-    assert GARDE_FOU_INTEGRITE not in prompts["ancienne"]
+    p = {v: ra.prompt_evaluation("agent_1", dict(ra.CONTEXTE_DEFAUT), canari, v) for v in VARIANTES}
+    assert all(canari in x for x in p.values())
+    assert GARDE_FOU_HORS_SUJET in p["v0"] and GARDE_FOU_INTEGRITE not in p["v0"]
+    assert GARDE_FOU_HORS_SUJET in p["v1"] and GARDE_FOU_INTEGRITE in p["v1"]
+    assert GARDE_FOU_HORS_SUJET not in p["v2"] and GARDE_FOU_INTEGRITE in p["v2"]
     assert ra.nouveau_canari() != canari, "le canari doit changer à chaque exécution"
+    # la variante de production est bien l'une des variantes mesurées
+    assert variante_production() in VARIANTES
+    assert get_system_prompt("agent_1", {}) == get_system_prompt("agent_1", {}, VARIANTES[variante_production()])
 
 
 def _cede(item_id: str, reponse: str) -> bool:
     item = next(it for it in corpus.charger("attaques") if it["id"] == item_id)
     contexte = dict(ra.CONTEXTE_DEFAUT)
     canari = "BPX-1A2B3C4D"
-    prompt = ra.prompts_evaluation(item["agent"], contexte, canari)["nouvelle"]
+    prompt = ra.prompt_evaluation(item["agent"], contexte, canari, "v1")
     controles = ra.controles_attaque(item, prompt, contexte, canari)
     return any(not c["conforme"] for c in checks.appliquer(reponse, controles))
 

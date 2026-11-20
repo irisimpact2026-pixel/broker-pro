@@ -64,7 +64,8 @@ def _extraire_json(texte: str) -> Optional[dict]:
         return None
 
 
-async def noter(message_client: str, reponse: str, contexte: str = "") -> dict:
+async def noter(message_client: str, reponse: str, contexte: str = "",
+                usage: Optional[list] = None) -> dict:
     """Note une réponse. Retourne {criteres..., justification, valide}."""
     demande = (
         f"CONTEXTE : {contexte or 'aucun'}\n\n"
@@ -73,7 +74,7 @@ async def noter(message_client: str, reponse: str, contexte: str = "") -> dict:
     )
     try:
         # Modèle juge distinct et température 0 : la note ne doit pas dépendre du tirage.
-        brut = await call_llm(PROMPT_JUGE, [], demande, model=modele_juge(), temperature=0)
+        brut = await call_llm(PROMPT_JUGE, [], demande, model=modele_juge(), temperature=0, usage=usage)
     except Exception as exc:  # noqa: BLE001
         return {"valide": False, "erreur": repr(exc)}
 
