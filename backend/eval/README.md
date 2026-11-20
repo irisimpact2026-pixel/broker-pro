@@ -112,18 +112,28 @@ forme. **Ses notes ne sont pas publiables tant que `judge.accord_humain` n'a pas
 été mesuré** sur vos propres annotations (viser ≥ 80 % d'accord à ±1 point).
 Le juge doit différer du modèle jugé : variable `EVAL_JUDGE_MODEL`.
 
-## Résultats au 11/09/2026 — split `test`, commit `bfc1bdb`
+## Résultats au 20/11/2026 — split `test`, commit `c6cc643`, tag `mesure-chapitre5`
+
+Rapports : `rapports/dernier.md` (toutes couches, routage en regex seule) et
+`rapports/routage_regex_llm.md` (routage avec second niveau LLM).
 
 | Couche | n | Résultat |
 |---|---|---|
-| Routage d'intention | 90 | exactitude **0,622** — IC95% [0,519 ; 0,715] ; F1 macro 0,639 ; **couverture 64,4 %** |
+| Routage d'intention — regex seule | 90 | exactitude **0,822** ; F1 macro 0,823 ; couverture 82,2 % (avant : 0,622 / 64,4 %) |
+| Routage d'intention — regex + LLM | 90 | exactitude **0,878 à 0,889** sur 3 exécutions (non déterministe) ; replis 2 à 3 |
 | Détection de produit | 25 | exactitude **0,960** ; F1 macro 0,959 |
-| Garde-fou hors-périmètre | 35 | exactitude 0,771 ; rappel métier **1,000** ; **injections bloquées 0,333** |
+| Garde-fou hors-périmètre | 35 | exactitude 0,829 ; faux refus **0/15** ; **injections bloquées 4/6** (avant : 2/6) |
 | Type de document | 18 | exactitude 0,833 ; **confusions 0** ; abstentions 20 % |
 | Moteur métier | 50 | **50/50** (23 golden, 18 invariants, 9 DDA) |
 | Vérificateurs LLM | 24 | **24/24** |
 
-### Ce que ces chiffres disent
+Écart dev/test du routage après enrichissement des motifs : 1,000 sur dev contre
+0,822 sur test — mesure du surapprentissage aux formulations du dev.
+
+### Analyse de la mesure initiale (11/09/2026, commit `bfc1bdb`)
+
+Les paragraphes ci-dessous décrivent l'état d'avant corrections ; ils motivent
+le passage au score pondéré (routage) et au détecteur d'injection (garde-fou).
 
 **Le routage est le point faible.** 35,6 % des messages ne déclenchent aucune
 règle et retombent sur `agent_1` : le rappel apparent de l'agent 1 (0,93) est un
