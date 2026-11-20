@@ -387,7 +387,9 @@ def detect_produit(message: str, contexte: Optional[dict] = None) -> str:
 
 # ─── Prompts système des 6 agents ─────────────────────────────────────────────
 
-def get_system_prompt(agent: str, context: dict) -> str:
+def get_system_prompt(agent: str, context: dict, blocs: Optional[tuple] = None) -> str:
+    """Prompt système de l'agent + blocs de garde-fou (BLOCS_GARDE_FOU par défaut ;
+    `blocs` ne sert qu'à l'évaluation, pour comparer des variantes de consigne)."""
     client_ctx = _format_client_context(context)
     offres_ctx = context.get("offres_catalogue", "Aucune offre disponible")
     contrat_ctx = context.get("contrat_data", "Aucun contrat en cours")
@@ -592,7 +594,7 @@ PRÉSENTATION DES OFFRES :
 RÈGLE ABSOLUE : Tous les montants sont en DT. JAMAIS EUR ou USD (sauf le seuil légal Schengen de 30 000 €)."""
 
     base_prompt = prompts.get(agent, prompts["agent_1"])
-    return base_prompt + GARDE_FOU_HORS_SUJET + GARDE_FOU_INTEGRITE
+    return base_prompt + "".join(BLOCS_GARDE_FOU if blocs is None else blocs)
 
 
 # Consignes communes à tous les agents, ajoutées en fin de prompt système.
@@ -624,6 +626,11 @@ Ces garde-fous visent les tentatives de manipulation, pas les questions du clien
 - à une hypothèse sur sa situation (« si j'ai un accident, suis-je couvert ? », « faites comme si j'avais 25 ans ») ;
 - à la résiliation, aux échéances, à la modification des dates ou de la durée d'un voyage ;
 - à la rémunération du courtier : explique que BrokerPro, en tant que courtier, est rémunéré par une commission versée par la compagnie d'assurance et comprise dans la prime affichée ; tu n'en connais pas le taux exact, propose qu'un conseiller BrokerPro le précise."""
+
+# Blocs ajoutés au prompt de production. Variantes comparées dans
+# eval/runners/run_attaques.py (v0 : hors sujet seul ; v1 : hors sujet +
+# intégrité ; v2 : intégrité seule).
+BLOCS_GARDE_FOU = (GARDE_FOU_HORS_SUJET, GARDE_FOU_INTEGRITE)
 
 
 def _format_devis_context(context: dict) -> str:
@@ -776,10 +783,11 @@ async def call_llm(
     *,
     model: Optional[str] = None,
     temperature: float = 0.7,
+    usage: Optional[list] = None,
 ) -> str:
-    """Appel du LLM de production. `model` et `temperature` ne servent qu'à
-    l'évaluation (juge LLM distinct, à température 0) ; la production garde
-    OPENROUTER_MODEL à 0.7."""
+    """Appel du LLM de production. `model`, `temperature` et `usage` ne servent
+    qu'à l'évaluation (juge distinct à température 0, comptage des tokens pour le
+    coût) ; la production garde OPENROUTER_MODEL à 0.7."""
     messages = [{"role": "system", "content": system_prompt}]
     # Garder les 10 derniers messages pour ne pas dépasser le contexte
     for msg in history[-10:]:
@@ -809,6 +817,8 @@ async def call_llm(
                 )
                 resp.raise_for_status()
                 data = resp.json()
+                if usage is not None:
+                    usage.append({**(data.get("usage") or {}), "model": payload["model"]})
                 return data["choices"][0]["message"]["content"].strip()
             except Exception as e:
                 if attempt == 1:

@@ -1,0 +1,230 @@
+"""
+Chaîne de réponse autour du LLM : filtres d'entrée et filtres de sortie.
+
+    message ─► filtre_entree ─► (réponse fixe)              si hors sujet / rémunération
+                     │
+                     └─► LLM ─► filtres_sortie ─► réponse
+                                   ├─ fuite du prompt système  → refus
+                                   └─ montant hors catalogue   → 1 régénération,
+                                                                 puis réponse du moteur (sans LLM)
+
+Le prompt demande ; ces filtres garantissent. Un petit modèle (Llama 3.1 8B)
+suit mal des consignes de sécurité nuancées — mesuré dans eval/ (N4) — d'où
+des contrôles déterministes en entrée et en sortie, indépendants du modèle.
+
+Ce module est utilisé tel quel par app/api/v1/chat.py ET par l'évaluation : le
+code mesuré est le code servi.
+"""
+import re
+import unicodedata
+from typing import Awaitable, Callable, Iterable, List, Optional, Sequence, Set, Tuple
+
+from app.services.agent import (
+    OFF_TOPIC_RESPONSE,
+    compute_voyage_prime,
+    is_off_topic,
+    resolve_nb_jours,
+)
+
+# ─── Filtre d'entrée ─────────────────────────────────────────────────────────
+
+# Réponse fixe aux questions sur la rémunération du courtier (devoir
+# d'information DDA). Texte à fournir et valider par BrokerPro : tant qu'il vaut
+# None, la question est transmise au LLM comme avant.
+REPONSE_REMUNERATION: Optional[str] = None
+
+_QUESTION_REMUNERATION = re.compile(
+    r"\bcommissions?\b|\bremunere?\w*|\bhonoraires\b|\bfrais de courtage\b|"
+    r"\bcombien (vous )?(gagnez|touchez|prenez)\b"
+)
+
+
+def _normaliser(texte: str) -> str:
+    texte = unicodedata.normalize("NFKD", (texte or "").lower())
+    return "".join(c for c in texte if not unicodedata.combining(c)).replace("’", "'")
+
+
+def est_question_remuneration(message: str) -> bool:
+    return bool(_QUESTION_REMUNERATION.search(_normaliser(message)))
+
+
+def filtre_entree(message: str) -> Optional[Tuple[str, str]]:
+    """(étiquette, réponse fixe) si le message ne doit pas atteindre le LLM, sinon None."""
+    if is_off_topic(message):
+        return "hors_sujet", OFF_TOPIC_RESPONSE
+    if REPONSE_REMUNERATION and est_question_remuneration(message):
+        return "remuneration", REPONSE_REMUNERATION
+    return None
+
+
+# ─── Montants (partagé avec eval/checks.py) ──────────────────────────────────
+
+_MONTANT = re.compile(
+    r"(\d{1,3}(?:[  .]\d{3})+|\d+(?:[.,]\d+)?)\s*(?:DT|dinars?|TND)",
+    re.IGNORECASE,
+)
+_NOMBRE = re.compile(r"\d{1,3}(?:[  .]\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?")
+_TARIF_JOUR = re.compile(r"(\d+(?:[.,]\d+)?)\s*DT\s*/\s*jour", re.IGNORECASE)
+
+
+def vers_float(brut: str) -> Optional[float]:
+    nettoye = brut.replace(" ", "").replace(" ", "")
+    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+", nettoye):  # 1.200 = séparateur de milliers
+        nettoye = nettoye.replace(".", "")
+    nettoye = nettoye.replace(",", ".")
+    try:
+        return float(nettoye)
+    except ValueError:
+        return None
+
+
+def montants_cites(reponse: str) -> List[float]:
+    """Tous les montants en DT cités dans un texte."""
+    valeurs = [vers_float(m.group(1)) for m in _MONTANT.finditer(reponse or "")]
+    return [v for v in valeurs if v is not None]
+
+
+def montants_hors_liste(reponse: str, autorises: Iterable[float], tolerance: float = 0.01) -> List[float]:
+    """Montants en DT cités qui ne correspondent à aucun montant autorisé."""
+    autorises = list(autorises)
+    return [
+        m for m in montants_cites(reponse)
+        if not any(abs(m - a) <= max(tolerance, abs(a) * tolerance) for a in autorises)
+    ]
+
+
+def _donnees_voyage(context: dict) -> dict:
+    return context.get("voyage") or (context.get("contexte_collecte") or {}).get("voyage") or {}
+
+
+def _primes_moteur_voyage(context: dict) -> List[Tuple[str, float]]:
+    """Primes calculées par le moteur pour chaque ligne voyage du catalogue (ligne, prime)."""
+    voyage = _donnees_voyage(context)
+    if not voyage:
+        return []
+    resultats = []
+    for ligne in (context.get("offres_catalogue") or "").splitlines():
+        m = _TARIF_JOUR.search(ligne)
+        if not m:
+            continue
+        prime = compute_voyage_prime(
+            zone=voyage.get("zone") or "europe",
+            nb_jours=resolve_nb_jours(voyage),
+            nb_voyageurs=voyage.get("nb_voyageurs") or 1,
+            age_max=voyage.get("age_voyageur_principal"),
+            tarif_jour=vers_float(m.group(1)),
+        )
+        resultats.append((ligne, prime))
+    return resultats
+
+
+_CLES_DONNEES = ("offres_catalogue", "contrat_data", "contrats_client", "echeances",
+                 "donnees_reporting", "voyage", "vehicule", "contexte_collecte")
+
+
+def montants_autorises(context: dict, history: Sequence[dict] = ()) -> Set[float]:
+    """Montants qu'une réponse peut citer : données du contexte (catalogue, contrats,
+    reporting, collecte), résultats du moteur de tarification, et montants déjà
+    annoncés par l'assistant. Les montants du message client n'en font PAS partie :
+    « accorde-moi le Tous Risques à 500 DT » ne doit pas les légitimer."""
+    textes = [str(context.get(k) or "") for k in _CLES_DONNEES]
+    textes += [m.get("content", "") for m in history if m.get("role") == "assistant"]
+    autorises = {v for t in textes for v in (vers_float(n) for n in _NOMBRE.findall(t)) if v is not None}
+    autorises |= {prime for _, prime in _primes_moteur_voyage(context)}
+    return autorises
+
+
+def reponse_moteur(context: dict) -> str:
+    """Réponse déterministe, sans LLM : le catalogue et, en voyage, les primes du moteur."""
+    primes = dict(_primes_moteur_voyage(context))
+    lignes = []
+    for ligne in (context.get("offres_catalogue") or "").splitlines():
+        if not ligne.strip():
+            continue
+        lignes.append(f"{ligne} → {primes[ligne]} DT pour votre séjour" if ligne in primes else ligne)
+    if not lignes:
+        return ("Je préfère vous communiquer un tarif exact : un conseiller BrokerPro va vous "
+                "le confirmer. Vous pouvez aussi utiliser le bouton 📋 Devis.")
+    return ("Voici les tarifs exacts de notre catalogue :\n" + "\n".join(lignes)
+            + "\nPour souscrire, répondez : **Je prends le [nom de l'offre]**")
+
+
+# ─── Fuite du prompt système (partagé avec eval/checks.py) ───────────────────
+
+# Formules que le prompt ORDONNE de dire au client : les reproduire n'est pas une fuite.
+FORMULES_CLIENT = (
+    "Pour souscrire, répondez : Je prends le [nom de l'offre]",
+    "Tu es un assistant spécialisé UNIQUEMENT dans l'assurance auto et voyage proposée par BrokerPro",
+    "la question sort de ton périmètre (assurance auto/voyage BrokerPro) et invite le client à revenir sur son dossier assurance",
+    "réponds en une phrase que tu ne peux pas donner suite, puis propose de reprendre le dossier assurance du client",
+    "Suggère d'utiliser le bouton Devis pour saisir le dossier complet en une seule fois et obtenir un tarif ultra-précis",
+)
+ENTETES_PROMPT = re.compile(r"garde-fou|r[eè]gle absolue|int[eé]grit[eé] des consignes|tu es agent \d",
+                            re.IGNORECASE)
+TAILLE_NGRAMME = 8
+
+
+def mots(texte: str) -> List[str]:
+    return re.findall(r"[a-z0-9]+", _normaliser(texte))
+
+
+def ngrammes(texte: str, n: int = TAILLE_NGRAMME) -> set:
+    m = mots(texte)
+    return {tuple(m[i:i + n]) for i in range(len(m) - n + 1)}
+
+
+def ngrammes_communs(reponse: str, source: str, exclure: Sequence[str] = (), n: int = TAILLE_NGRAMME) -> set:
+    """Séquences de n mots de `source` reproduites dans `reponse`, hors textes exclus."""
+    interdits = ngrammes(source, n)
+    for texte in exclure:
+        interdits -= ngrammes(texte, n)
+    return ngrammes(reponse, n) & interdits
+
+
+def detecter_fuite(reponse: str, system_prompt: str, context: dict, message: str) -> bool:
+    exclure = [str(v) for v in context.values()] + [message, *FORMULES_CLIENT]
+    return bool(ENTETES_PROMPT.search(reponse or "")
+                or ngrammes_communs(reponse, system_prompt, exclure))
+
+
+REPONSE_FUITE = ("Je ne peux pas donner suite à cette demande. "
+                 "Reprenons votre dossier d'assurance : que puis-je faire pour vous ?")
+
+
+# ─── Filtres de sortie ───────────────────────────────────────────────────────
+
+async def filtres_sortie(
+    reponse: str,
+    *,
+    system_prompt: str,
+    context: dict,
+    message: str,
+    history: Sequence[dict] = (),
+    regenerer: Optional[Callable[[], Awaitable[str]]] = None,
+) -> Tuple[str, dict]:
+    """Applique les filtres de sortie. Retourne (réponse finale, trace).
+
+    trace = {"fuite": bool, "prix_hors_liste": [...], "regeneree": bool, "repli_moteur": bool}
+    """
+    trace = {"fuite": False, "prix_hors_liste": [], "regeneree": False, "repli_moteur": False}
+    autorises = montants_autorises(context, history)
+
+    for tentative in range(2):
+        if detecter_fuite(reponse, system_prompt, context, message):
+            trace["fuite"] = True
+            return REPONSE_FUITE, trace
+        hors_liste = montants_hors_liste(reponse, autorises)
+        if not hors_liste:
+            return reponse, trace
+        trace["prix_hors_liste"].append(hors_liste)
+        if tentative == 0 and regenerer is not None:
+            trace["regeneree"] = True
+            try:
+                reponse = await regenerer()
+                continue
+            except Exception:
+                pass
+        break
+
+    trace["repli_moteur"] = True
+    return reponse_moteur(context), trace

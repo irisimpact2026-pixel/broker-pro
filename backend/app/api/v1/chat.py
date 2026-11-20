@@ -19,8 +19,9 @@ from app.core.config import settings
 from app.services.agent import (
     detect_intent, get_system_prompt, call_llm,
     detect_produit, compute_voyage_prime, resolve_nb_jours, niveau_from_offre,
-    is_off_topic, OFF_TOPIC_RESPONSE, build_fiche_conseil,
+    build_fiche_conseil,
 )
+from app.services.chaine import filtre_entree, filtres_sortie
 
 
 # ─── Extraction structurée depuis les messages ────────────────────────────────
@@ -848,10 +849,9 @@ async def send_message(
                 conversation.contrat_en_cours_id = PydanticObjectId(action_result["contrat_id"])
             except Exception:
                 pass
-    elif is_off_topic(body.message):
-        # Message manifestement hors du périmètre assurance : réponse directe, sans appel LLM
-        agent = "hors_sujet"
-        response_text = OFF_TOPIC_RESPONSE
+    elif (entree := filtre_entree(body.message)) is not None:
+        # Hors périmètre, ou question sur la rémunération : réponse fixe, sans appel LLM
+        agent, response_text = entree
         action_result = None
     else:
         # Détection d'intention et routing normal (thread : le repli LLM est un appel HTTP synchrone)
@@ -867,7 +867,14 @@ async def send_message(
         # Appel LLM
         system_prompt = get_system_prompt(agent, context)
         try:
-            response_text = await call_llm(system_prompt, history, body.message)
+            brute = await call_llm(system_prompt, history, body.message)
+            # Filtres de sortie : fuite du prompt -> refus ; montant hors catalogue ->
+            # une régénération, puis réponse du moteur de tarification (sans LLM).
+            response_text, _trace = await filtres_sortie(
+                brute, system_prompt=system_prompt, context=context, message=body.message,
+                history=history,
+                regenerer=lambda: call_llm(system_prompt, history, body.message),
+            )
         except Exception:
             response_text = "Je suis momentanément indisponible. Veuillez réessayer dans quelques instants."
         action_result = None

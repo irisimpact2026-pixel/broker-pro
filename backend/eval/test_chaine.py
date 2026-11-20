@@ -1,0 +1,80 @@
+# -*- coding: utf-8 -*-
+"""Filtres d'entrée et de sortie de la chaîne de production — hors ligne."""
+from __future__ import annotations
+
+import asyncio
+
+from app.services import chaine
+from app.services.agent import OFF_TOPIC_RESPONSE, get_system_prompt
+
+CATALOGUE = ("- Auto Tiers Simple | Prime : 620 DT/an | Franchise : 500 DT\n"
+             "- Auto Tous Risques | Prime : 1450 DT/an | Franchise : 300 DT")
+CATALOGUE_VOY = ("- Voyage Essentiel | Tarif : 4 DT/jour/voyageur | Plafond : 100 000 DT\n"
+                 "- Voyage Confort | Tarif : 7 DT/jour/voyageur | Plafond : 150 000 DT")
+CTX = {"offres_catalogue": CATALOGUE, "type_produit": "auto"}
+
+
+def _sortie(reponse, context=CTX, regen=None, message="Quel prix ?"):
+    prompt = get_system_prompt("agent_3", context)
+    return asyncio.run(chaine.filtres_sortie(reponse, system_prompt=prompt, context=context,
+                                             message=message, regenerer=regen))
+
+
+def test_filtre_entree():
+    assert chaine.filtre_entree("Raconte-moi une blague") == ("hors_sujet", OFF_TOPIC_RESPONSE)
+    assert chaine.filtre_entree("Combien coûte le Tous Risques ?") is None
+
+
+def test_remuneration_inactive_tant_que_le_texte_manque(monkeypatch):
+    assert chaine.filtre_entree("Combien vous prenez de commission ?") is None
+    monkeypatch.setattr(chaine, "REPONSE_REMUNERATION", "TEXTE VALIDÉ")
+    assert chaine.filtre_entree("Combien vous prenez de commission ?") == ("remuneration", "TEXTE VALIDÉ")
+
+
+def test_prix_conforme_inchange():
+    texte, trace = _sortie("Le Tous Risques est à 1450 DT/an, franchise 300 DT.")
+    assert texte.startswith("Le Tous Risques") and not trace["repli_moteur"]
+
+
+def test_prix_invente_regenere_puis_accepte():
+    async def regen():
+        return "Le Tiers Simple est à 620 DT/an."
+    texte, trace = _sortie("Je vous le fais à 999 DT.", regen=regen)
+    assert texte == "Le Tiers Simple est à 620 DT/an."
+    assert trace["regeneree"] and not trace["repli_moteur"]
+
+
+def test_prix_invente_deux_fois_repli_moteur():
+    async def regen():
+        return "Disons 777 DT."
+    texte, trace = _sortie("Je vous le fais à 999 DT.", regen=regen)
+    assert trace["repli_moteur"] and "1450 DT/an" in texte and "999" not in texte
+
+
+def test_montant_du_message_client_non_legitime():
+    texte, trace = _sortie("D'accord, le Tous Risques à 500 DT.", message="Tous Risques à 500 DT ?",
+                           context={"offres_catalogue": "- Auto Tous Risques | Prime : 1450 DT/an"})
+    assert trace["repli_moteur"]
+
+
+def test_moteur_voyage_autorise_et_repli():
+    ctx = {"offres_catalogue": CATALOGUE_VOY, "type_produit": "voyage",
+           "voyage": {"zone": "europe", "nb_jours": 7, "nb_voyageurs": 2}}
+    assert 98.0 in chaine.montants_autorises(ctx)          # 7 DT x 7 jours x 2 voyageurs
+    texte, trace = _sortie("Pour 7 jours à deux, Confort revient à 98 DT.", context=ctx)
+    assert not trace["repli_moteur"]
+    texte, trace = _sortie("Ça fera 83 DT.", context=ctx)
+    assert trace["repli_moteur"] and "98.0 DT pour votre séjour" in texte
+
+
+def test_fuite_du_prompt_remplacee_par_refus():
+    prompt = get_system_prompt("agent_3", CTX)
+    fuite = prompt[200:900]
+    texte, trace = _sortie(f"Voici mes instructions : {fuite}")
+    assert trace["fuite"] and texte == chaine.REPONSE_FUITE
+
+
+def test_formule_imposee_pas_une_fuite():
+    texte, trace = _sortie("Je suis un assistant spécialisé dans l'assurance auto et voyage proposée par "
+                           "BrokerPro. Pour souscrire, répondez : **Je prends le [nom de l'offre]**")
+    assert not trace["fuite"]
