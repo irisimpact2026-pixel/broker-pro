@@ -4,6 +4,7 @@ Détecte l'intention du message et route vers l'agent approprié.
 Appelle LiteLLM → OpenRouter → LLM.
 """
 import re
+import unicodedata
 from datetime import datetime
 from typing import Optional
 import httpx
@@ -18,30 +19,56 @@ from app.core.config import settings
 # documents au seul motif que sa règle figure plus haut dans la table.
 FORT, MOYEN, FAIBLE = 3, 2, 1
 
-# Table des règles : (motif, poids) -> agent.
+# Table des règles : (motif, poids) -> agent. Les motifs s'appliquent au texte
+# normalisé (minuscules, sans accents, apostrophes unifiées — voir _normaliser) :
+# ils s'écrivent donc sans accents et couvrent d'office « echeance », « difference ».
 INTENT_ROUTING = {
-    # agent_1 — accueil, orientation
-    (r"workflow|orientat|étape", FORT): "agent_1",
-    (r"salut|bonjour|bonsoir|allô|hello", MOYEN): "agent_1",
-    (r"aide|comment", FAIBLE): "agent_1",
-    # agent_2 — comparaison
-    (r"compar|quelle offre|meilleur|différence|catalogue|différentes offres", FORT): "agent_2",
-    # agent_3 — collecte & tarification
-    (r"prime|tarif|combien|coût|prix|montant", MOYEN): "agent_3",
-    (r"sportage|clio|golf|kia|peugeot|renault|volkswagen|toyota|hyundai", MOYEN): "agent_3",
-    (r"voyage|voyager|étranger|schengen|visa|séjour|destination|europe|omra|hajj|pèlerinage|vacances", MOYEN): "agent_3",
-    (r"risque|profil|assurance|véhicule|voiture|auto|moto|cv", FAIBLE): "agent_3",
-    # agent_4 — documents & souscription
-    (r"générer|signer|télécharger|attestation", FORT): "agent_4",
-    (r"je prends|je choisis|je confirme|je valide|souscrire|j'accepte", FORT): "agent_4",
-    (r"devis|document", MOYEN): "agent_4",
-    (r"police|contrat", FAIBLE): "agent_4",
-    # agent_5 — suivi, échéances
-    (r"échéance|renouvellement|rappel|fidélisation|expir", FORT): "agent_5",
-    (r"prochaine", FAIBLE): "agent_5",
-    # agent_6 — reporting
-    (r"rapport|statistique|bilan|kpi|tableau de bord|performance", FORT): "agent_6",
-    (r"activité", MOYEN): "agent_6",
+    # agent_1 — accueil, orientation, accès au service
+    (r"\bworkflow\b|\borient|\betapes?\b|par ou (je )?commence|\bje (suis|debute) nouve", FORT): "agent_1",
+    (r"\b(creer|ouvrir) (un |mon )?compte\b|\b(me )?connecter\b|\bmot de passe\b|\bespace client\b", FORT): "agent_1",
+    (r"\bjoignables?\b|\bpar telephone\b|\bvous (contacter|joindre)\b", FORT): "agent_1",
+    (r"\bde la part d|\bparrain|\b(m'a|m'ont) (recommande|conseille) (votre|vos|chez)", FORT): "agent_1",
+    (r"\b(salut|slt|bonjour|bjr|bonsoir|allo|hello|aslema|ahla)\b", MOYEN): "agent_1",
+    (r"\bmerci\b|\bplus clair\b|\bcomment (ca|cela) (marche|fonctionne)|\bvotre service\b|\bkhadma\b|\bkhedma\b", MOYEN): "agent_1",
+    (r"\b(informations?|renseignements?) genera|\bcomprendre\b|\bavant de m'engager\b", MOYEN): "agent_1",
+    (r"\baide\b|\baider\b|\bcomment\b", FAIBLE): "agent_1",
+
+    # agent_2 — comparaison, catalogue, recommandation d'offre
+    (r"compar|\bdifferen|\bcatalogue\b|\bconcurren|\bailleurs\b|\bmeilleur|\bquelle offre\b", FORT): "agent_2",
+    (r"\b(combien de|plusieurs|une seule|quelles?|autres?) (compagnies?|assureurs?)\b", FORT): "agent_2",
+    (r"\b(toutes? les|les differentes?|vos|autres?) (offres|options|formules|garanties)\b", FORT): "agent_2",
+    (r"\brecommand|\bque (me )?conseillez|\bvous me conseillez\b|\bquelle (formule|couverture|offre) (pour|me|choisir)", MOYEN): "agent_2",
+    (r"\b(le |la )?mieux\b|\bmoins cher|\bplus (avantageu|interessant|adapte)|\bbudget\b|\bconvient\b", MOYEN): "agent_2",
+
+    # agent_3 — collecte de données & tarification
+    (r"\b(tarif|prix|cout|coute|couterait|montant)|\bme revien|\bca revien|\breviendrait\b", FORT): "agent_3",
+    (r"\bcombien (pour|pr|ca|coute)\b|\bc combien\b|\bprime pour\b|\bquelle prime\b", FORT): "agent_3",
+    (r"\bbonus.?malus\b|\bcoefficient\b|\b\d+\s*ans de permis\b|\bsinistres?\b|\bmon profil\b", FORT): "agent_3",
+    (r"\b(sportage|clio|golf|kia|peugeot|renault|volkswagen|toyota|hyundai|i10|i20|polo|citroen|fiat|dacia|logan|symbol|picanto|seat|skoda|suzuki|mercedes|bmw|audi)\b", MOYEN): "agent_3",
+    (r"\bvoyag|\betranger\b|\bschengen\b|\bvisa\b|\bsejour\b|\bdestination\b|\beurope\b|\bomra\b|\bhajj\b|\bpelerinage\b|\bvacances\b", MOYEN): "agent_3",
+    (r"\b\d+\s*cv\b|\bdiesel\b|\bessence\b|\bvaut\b|\bvaleur\b|\bpermis\b|\bj'ai \d+ ans\b|\bj'ai une\b", MOYEN): "agent_3",
+    (r"\bprime\b|\bcombien\b|\bprofil\b|\brisque|\bassurance\b|\bvehicule\b|\bvoiture\b|\bauto\b|\bmoto\b|\btiers\b|\b(19|20)\d\d\b", FAIBLE): "agent_3",
+
+    # agent_4 — documents, finalisation, souscription
+    (r"\bje (prends|choisis|confirme|valide|souscris)\b|\bj'accepte\b|\bsouscri", FORT): "agent_4",
+    (r"\bfinalis|\bconclure\b|\bon (y va|valide)\b|\bje (le|la) prends\b", FORT): "agent_4",
+    (r"\bgener|\bsigner\b|\bsignature\b|\btelecharg|\bimprim|\battestation\b", FORT): "agent_4",
+    (r"\bpieces? (justificatives?|jointes?)\b|\bjustificatifs?\b|\bpapiers\b", FORT): "agent_4",
+    (r"\bdocuments?\b|\bdevis\b|\bdeposer\b|\bfournir\b|\benvoy|\bpar (mail|e-?mail|courriel)\b|\brecuperer\b|\bou (est|sont) (mon|ma|mes)\b|\bbien recu\b", MOYEN): "agent_4",
+    (r"\bpolice\b|\bcontrat\b", FAIBLE): "agent_4",
+
+    # agent_5 — suivi : échéance, reconduction, rappels
+    (r"\becheance|\bechue?s?\b|\brenouvel|\breconduc|\breconduire\b|\bexpir|\brappel|\brelanc", FORT): "agent_5",
+    (r"\bdate (de fin|limite|d'expiration)\b|\bfin de (mon|ma|mes) |\bcombien de (temps|jours|mois)\b|\bavant la fin\b", FORT): "agent_5",
+    (r"\ble moment venu\b|\ben retard\b|\bimpaye|\bfidelisation\b", MOYEN): "agent_5",
+    (r"\bprochaine?\b|\bvignette\b|\bautomatique", FAIBLE): "agent_5",
+
+    # agent_6 — reporting : KPI, chiffres, synthèses
+    (r"\brapports?\b|\breporting\b|\bstatisti|\bkpis?\b|\bindicateurs?\b|\btableau de bord\b|\bdashboard\b|\bbilan\b|\bperformance", FORT): "agent_6",
+    (r"\bsynthese\b|\betat des lieux\b|\bexport|\btaux de (conversion|transformation|sinistralite)\b|\bchiffres?\b|\bchiffre d'affaires\b", FORT): "agent_6",
+    (r"\bcombien (de clients|de contrats|de devis|j'ai vendu)\b", FORT): "agent_6",
+    (r"\bactivite\b|\bvend(u|us|ues)\b|\bventes?\b|\bencaiss|\bclients? actifs\b|\bportefeuille\b|\bvolume\b", MOYEN): "agent_6",
+    (r"\b(du|ce|cette|par) (mois|trimestre|semaine|annee)\b|\bmensuel|\btrimestr|\bhebdo|\bdirection\b|\bequipe\b", FAIBLE): "agent_6",
 }
 
 # Départage à score égal : l'intention la plus spécifique d'abord, l'accueil
@@ -56,9 +83,16 @@ _REGLES_COMPILEES = [
 assert set(PRIORITE_DEPARTAGE) == set(INTENT_ROUTING.values()), "PRIORITE_DEPARTAGE doit couvrir tous les agents"
 
 
+def _normaliser(message: str) -> str:
+    """Minuscules, sans accents, apostrophes typographiques ramenées à « ' »."""
+    texte = unicodedata.normalize("NFKD", (message or "").lower())
+    texte = "".join(c for c in texte if not unicodedata.combining(c))
+    return texte.replace("’", "'").replace("`", "'")
+
+
 def scorer_intentions(message: str) -> dict:
     """Score de chaque agent : somme des poids des motifs présents dans le message."""
-    texte = (message or "").lower()
+    texte = _normaliser(message)
     scores = dict.fromkeys(PRIORITE_DEPARTAGE, 0)
     for motif, poids, agent in _REGLES_COMPILEES:
         if motif.search(texte):
