@@ -44,5 +44,8 @@ Thumbs.db
 # Docker volumes data
 data/
 
+# Pièces déposées par les clients (CIN, cartes grises…) : données personnelles
+backend/uploads/
+
 # Rapports d'évaluation horodatés (seul dernier.md est suivi)
 backend/eval/rapports/rapport-*

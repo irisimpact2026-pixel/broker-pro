@@ -1,4 +1,13 @@
 import asyncio
+import os
+
+# Routage déterministe et hors réseau pendant les tests : sans cela, un message
+# sans motif reconnu (« Test historique ») déclencherait un vrai appel OpenRouter
+# dès qu'une clé est présente dans .env — le mock de call_llm ne couvre pas le
+# second niveau de routage. Doit précéder l'import de app.* (settings est
+# instancié à l'import ; une variable d'environnement prime sur .env).
+os.environ["ROUTAGE_LLM_ACTIVE"] = "false"
+
 import pytest
 import pytest_asyncio
 from httpx import AsyncClient, ASGITransport

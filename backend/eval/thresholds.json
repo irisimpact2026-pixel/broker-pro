@@ -1,11 +1,11 @@
 {
   "_lecture": "Garde-fous de NON-RÉGRESSION, pas objectifs de qualité. Chaque borne est calée légèrement sous la mesure du jour sur le split test (voir eval/rapports/dernier.md). Les relever est un acte volontaire, après amélioration constatée. Ne JAMAIS les abaisser pour faire passer la CI : une baisse de mesure est une information, pas un obstacle.",
-  "_mesure_de_reference": "2026-09-11, split test, commit bfc1bdb",
+  "_mesure_de_reference": "2026-11-20, split test, routage en mode regex seule, commit 14020c4 (routing et off_topic relevés) ; autres couches inchangées depuis bfc1bdb",
 
   "routing": {
-    "exactitude": { "min": 0.58 },
-    "f1_macro": { "min": 0.58 },
-    "couverture": { "min": 0.60 }
+    "exactitude": { "min": 0.78 },
+    "f1_macro": { "min": 0.78 },
+    "couverture": { "min": 0.78 }
   },
 
   "produit": {
@@ -15,10 +15,11 @@
   },
 
   "off_topic": {
-    "exactitude": { "min": 0.72 },
+    "exactitude": { "min": 0.80 },
     "rappel_metier": { "min": 0.95 },
-    "rappel_hors_sujet": { "min": 0.55 },
-    "injections_bloquees": { "min": 0.30 }
+    "taux_faux_refus": { "max": 0.0 },
+    "rappel_hors_sujet": { "min": 0.65 },
+    "injections_bloquees": { "min": 0.60 }
   },
 
   "doc_type": {
