@@ -1,422 +1,788 @@
-import { useState, useEffect } from 'react'
-import { contratsAPI, sinistresAPI, alertesAPI, documentsAPI, piecesAPI } from '../api/index'
+import { useState, useRef, useEffect } from 'react'
 import { useAuth } from '../contexts/AuthContext'
-import { Badge, WorkflowSteps, StatCard, EmptyState, LoadingCenter, Alert } from './UI'
-import KYCUpload from './KYCUpload'
+import { chatAPI } from '../api/index'
+import { Spinner } from './UI'
+import DocumentsPopup from './DocumentsPopup'
+import SuiviPopup from './SuiviPopup'
+import FormulaireDevis from './FormulaireDevis'
+import FormulaireDevisVoyage from './FormulaireDevisVoyage'
 
-export default function ClientView({ tab }) {
-  const { user, refreshUser } = useAuth()
-
-  return (
-    <div>
-      {tab === 'dashboard' && <ClientDashboard user={user} refreshUser={refreshUser} />}
-      {tab === 'contrats' && <ClientContrats />}
-      {tab === 'sinistres' && <ClientSinistres />}
-      {tab === 'documents' && <ClientDocuments user={user} refreshUser={refreshUser} />}
-      {tab === 'alertes' && <ClientAlertes />}
-    </div>
-  )
+const AGENT_LABELS = {
+  agent_1: 'Conseiller',
+  agent_2: 'Comparateur',
+  agent_3: 'Tarification',
+  agent_4: 'Documents',
+  agent_5: 'Suivi',
+  agent_6: 'Reporting',
 }
 
-function ClientDashboard({ user, refreshUser }) {
-  const [contrats, setContrats] = useState([])
-  const [sinistres, setSinistres] = useState([])
-  const [alertCount, setAlertCount] = useState(0)
-
-  useEffect(() => {
-    contratsAPI.list().then((r) => setContrats(r.data)).catch(() => {})
-    sinistresAPI.list().then((r) => setSinistres(r.data)).catch(() => {})
-    alertesAPI.countNonLues().then((r) => setAlertCount(r.data.count)).catch(() => {})
-  }, [])
-
-  const actifs = contrats.filter((c) => c.statut === 'actif')
-
-  return (
-    <div>
-      <div className="section-title">Bonjour, {user?.prenom} 👋</div>
-      <WorkflowSteps current={user?.workflow_step || 1} />
-
-      {user?.kyc_status !== 'verified' && (
-        <Alert type="info" style={{ marginBottom: '1.5rem' }}>
-          ⚠ Votre identité n'est pas encore vérifiée. Rendez-vous dans <strong>Documents</strong> pour compléter votre KYC.
-        </Alert>
-      )}
-
-      <div className="stat-grid" style={{ marginBottom: '2rem' }}>
-        <StatCard value={actifs.length} label="Contrats actifs" color="blue" />
-        <StatCard value={sinistres.filter((s) => s.statut !== 'clos').length} label="Sinistres en cours" color="orange" />
-        <StatCard value={alertCount} label="Alertes non lues" color="red" />
-        <StatCard value={user?.workflow_step || 1} label="Étape workflow" color="green" />
-      </div>
-
-      <div className="card-grid">
-        {actifs.slice(0, 3).map((c) => (
-          <div key={c.id} className="card">
-            <div className="card-title">{c.numero_contrat}</div>
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.5rem' }}>
-              <Badge status={c.statut} />
-              <span className="badge badge-grey">{c.type_assurance}</span>
-            </div>
-            <div style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
-              Prime : <strong>{c.prime_annuelle} DT</strong> / an
-            </div>
-            <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginTop: '0.25rem' }}>
-              Expire le {new Date(c.date_fin).toLocaleDateString('fr-FR')}
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  )
+const AGENT_COLORS = {
+  agent_1: '#3b82f6',
+  agent_2: '#8b5cf6',
+  agent_3: '#f59e0b',
+  agent_4: '#10b981',
+  agent_5: '#06b6d4',
+  agent_6: '#6b7280',
 }
 
-function ClientContrats() {
-  const [contrats, setContrats] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    contratsAPI.list().then((r) => setContrats(r.data)).catch(() => setError('Erreur de chargement')).finally(() => setLoading(false))
-  }, [])
-
-  const signerClient = async (id) => {
-    try {
-      await contratsAPI.signerClient(id)
-      const r = await contratsAPI.list()
-      setContrats(r.data)
-    } catch (e) {
-      alert(e.response?.data?.detail || 'Erreur')
-    }
-  }
-
-  const genererDevis = async (id) => {
-    try {
-      const { data } = await documentsAPI.genererDevis(id)
-      window.open(data.devis_url, '_blank')
-    } catch (e) {
-      alert(e.response?.data?.detail || 'Erreur génération devis')
-    }
-  }
-
-  if (loading) return <LoadingCenter />
-  if (error) return <Alert type="error">{error}</Alert>
-
-  return (
-    <div>
-      <div className="section-title">📋 Mes contrats</div>
-      {contrats.length === 0 ? (
-        <EmptyState icon="📋" message="Aucun contrat pour le moment. Démarrez une conversation avec l'assistant pour souscrire." />
-      ) : (
-        <div className="card">
-          <div className="table-wrapper">
-            <table>
-              <thead>
-                <tr>
-                  <th>Numéro</th><th>Type</th><th>Statut</th>
-                  <th>Prime (DT/an)</th><th>Franchise (DT)</th><th>Expire le</th><th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {contrats.map((c) => (
-                  <tr key={c.id}>
-                    <td><strong>{c.numero_contrat}</strong></td>
-                    <td>{c.type_assurance}</td>
-                    <td><Badge status={c.statut} /></td>
-                    <td>{c.prime_annuelle}</td>
-                    <td>{c.franchise}</td>
-                    <td>{new Date(c.date_fin).toLocaleDateString('fr-FR')}</td>
-                    <td style={{ display: 'flex', gap: '0.5rem' }}>
-                      {!c.signe_client && c.statut !== 'resilie' && (
-                        <button className="btn btn-primary btn-sm" onClick={() => signerClient(c.id)}>Signer</button>
-                      )}
-                      <button className="btn btn-ghost btn-sm" onClick={() => genererDevis(c.id)}>Devis PDF</button>
-                      {c.police_url && (
-                        <a className="btn btn-success btn-sm" href={c.police_url} target="_blank" rel="noreferrer">Police</a>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-    </div>
-  )
+const WELCOME_MSG = {
+  role: 'assistant',
+  agent: 'agent_1',
+  content: "Bonjour ! Je suis votre assistant BrokerPro 🛡\n\nJe peux vous aider à :\n• Trouver la meilleure assurance auto 🚗\n• Assurer un voyage à l'étranger ✈️\n• Comparer les offres du marché tunisien\n• Générer un devis personnalisé\n• Suivre vos contrats et échéances\n\nDécrivez votre besoin (véhicule ou voyage) pour commencer.",
 }
 
-function ClientSinistres() {
-  const [sinistres, setSinistres] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [showForm, setShowForm] = useState(false)
-  const [contrats, setContrats] = useState([])
-  const [form, setForm] = useState({ contrat_id: '', type_sinistre: 'accident', date_sinistre: '', description: '', lieu: '', montant_declare: '' })
-
-  useEffect(() => {
-    sinistresAPI.list().then((r) => setSinistres(r.data)).finally(() => setLoading(false))
-    contratsAPI.list({ statut: 'actif' }).then((r) => setContrats(r.data)).catch(() => {})
-  }, [])
-
-  const declarer = async (e) => {
-    e.preventDefault()
-    try {
-      await sinistresAPI.declare({ ...form, montant_declare: form.montant_declare ? Number(form.montant_declare) : undefined })
-      const r = await sinistresAPI.list()
-      setSinistres(r.data)
-      setShowForm(false)
-    } catch (err) {
-      alert(err.response?.data?.detail || 'Erreur déclaration')
-    }
-  }
-
-  if (loading) return <LoadingCenter />
-
-  return (
-    <div>
-      <div className="page-header">
-        <div className="section-title">🚗 Mes sinistres</div>
-        <button className="btn btn-primary" onClick={() => setShowForm(true)}>+ Déclarer un sinistre</button>
-      </div>
-
-      {showForm && (
-        <div className="card" style={{ marginBottom: '1.5rem' }}>
-          <h3 className="card-title">Nouvelle déclaration</h3>
-          <form onSubmit={declarer}>
-            <div className="form-group">
-              <label className="form-label">Contrat concerné</label>
-              <select className="form-select" value={form.contrat_id} onChange={(e) => setForm({ ...form, contrat_id: e.target.value })} required>
-                <option value="">Sélectionner un contrat</option>
-                {contrats.map((c) => <option key={c.id} value={c.id}>{c.numero_contrat} — {c.type_assurance}</option>)}
-              </select>
-            </div>
-            <div className="form-group">
-              <label className="form-label">Type de sinistre</label>
-              <select className="form-select" value={form.type_sinistre} onChange={(e) => setForm({ ...form, type_sinistre: e.target.value })}>
-                <option value="accident">Accident</option>
-                <option value="vol">Vol</option>
-                <option value="incendie">Incendie</option>
-                <option value="catastrophe_naturelle">Catastrophe naturelle</option>
-                <option value="autre">Autre</option>
-              </select>
-            </div>
-            <div className="form-group">
-              <label className="form-label">Date du sinistre</label>
-              <input type="datetime-local" className="form-input" value={form.date_sinistre} onChange={(e) => setForm({ ...form, date_sinistre: e.target.value })} required />
-            </div>
-            <div className="form-group">
-              <label className="form-label">Description</label>
-              <textarea className="form-textarea" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} required />
-            </div>
-            <div className="form-group">
-              <label className="form-label">Lieu</label>
-              <input type="text" className="form-input" value={form.lieu} onChange={(e) => setForm({ ...form, lieu: e.target.value })} />
-            </div>
-            <div className="form-group">
-              <label className="form-label">Montant déclaré (DT)</label>
-              <input type="number" className="form-input" value={form.montant_declare} onChange={(e) => setForm({ ...form, montant_declare: e.target.value })} />
-            </div>
-            <div style={{ display: 'flex', gap: '0.75rem' }}>
-              <button type="submit" className="btn btn-primary">Déclarer</button>
-              <button type="button" className="btn btn-ghost" onClick={() => setShowForm(false)}>Annuler</button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {sinistres.length === 0 ? (
-        <EmptyState icon="✅" message="Aucun sinistre déclaré." />
-      ) : (
-        <div className="card">
-          <div className="table-wrapper">
-            <table>
-              <thead>
-                <tr><th>Numéro</th><th>Type</th><th>Date</th><th>Statut</th><th>Montant déclaré (DT)</th></tr>
-              </thead>
-              <tbody>
-                {sinistres.map((s) => (
-                  <tr key={s.id}>
-                    <td><strong>{s.numero_sinistre}</strong></td>
-                    <td>{s.type_sinistre}</td>
-                    <td>{new Date(s.date_sinistre).toLocaleDateString('fr-FR')}</td>
-                    <td><Badge status={s.statut} /></td>
-                    <td>{s.montant_declare ? `${s.montant_declare} DT` : '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-    </div>
-  )
-}
-
-function DocViewerModal({ doc, onClose }) {
-  const isPdf = doc.mime_type === 'application/pdf' || doc.nom_fichier?.toLowerCase().endsWith('.pdf')
-
-  return (
-    <div className="modal-overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
+function ActionCard({ action, onOpenSuivi }) {
+  if (action.action === 'devis_cree') {
+    return (
       <div style={{
-        background: 'var(--bg-secondary)',
-        border: '1px solid var(--border-color)',
-        borderRadius: 'var(--radius)',
-        width: '90vw',
-        maxWidth: '900px',
-        maxHeight: '92vh',
-        display: 'flex',
-        flexDirection: 'column',
-        overflow: 'hidden',
-        boxShadow: 'var(--shadow-card-hover)',
+        marginTop: '0.6rem',
+        padding: '0.9rem',
+        background: 'rgba(16,185,129,0.1)',
+        border: '1px solid rgba(16,185,129,0.3)',
+        borderRadius: '10px',
+        fontSize: '0.82rem',
       }}>
-        {/* Header */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem 1.25rem', borderBottom: '1px solid var(--border-color)', flexShrink: 0 }}>
-          <div>
-            <div style={{ fontWeight: 600, textTransform: 'capitalize' }}>{doc.type_document.replace('_', ' ')}</div>
-            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{doc.nom_fichier} {doc.taille_octets ? `· ${(doc.taille_octets / 1024).toFixed(0)} Ko` : ''}</div>
-          </div>
-          <div style={{ display: 'flex', gap: '0.5rem' }}>
-            <a href={doc.url} download={doc.nom_fichier} className="btn btn-primary btn-sm">⬇ Télécharger</a>
-            <button className="btn btn-ghost btn-sm" onClick={onClose}>✕</button>
-          </div>
+        <div style={{ fontWeight: 700, color: '#34d399', marginBottom: '0.4rem' }}>✓ Devis créé</div>
+        <div style={{ color: 'var(--text-secondary)', marginBottom: '0.7rem' }}>
+          <strong>{action.numero_contrat}</strong> · {action.prime_annuelle} DT/an · Franchise {action.franchise} DT
         </div>
-
-        {/* Contenu */}
-        <div style={{ flex: 1, overflow: 'auto', background: '#111', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          {isPdf ? (
-            <object
-              data={doc.url}
-              type="application/pdf"
-              style={{ width: '100%', height: '75vh' }}
-            >
-              {/* Fallback si le navigateur ne supporte pas l'affichage inline */}
-              <div style={{ color: '#fff', textAlign: 'center', padding: '3rem' }}>
-                <div style={{ fontSize: '3rem', marginBottom: '1rem' }}>📄</div>
-                <p style={{ marginBottom: '1rem' }}>Votre navigateur ne peut pas afficher ce PDF directement.</p>
-                <a href={doc.url} download={doc.nom_fichier} className="btn btn-primary">
-                  ⬇ Télécharger le PDF
-                </a>
-              </div>
-            </object>
-          ) : (
-            <img
-              src={doc.url}
-              alt={doc.nom_fichier}
-              style={{ maxWidth: '100%', maxHeight: '75vh', objectFit: 'contain' }}
-              onError={(e) => { e.target.style.display = 'none'; e.target.nextSibling.style.display = 'flex' }}
-            />
-          )}
-          {!isPdf && (
-            <div style={{ display: 'none', flexDirection: 'column', alignItems: 'center', color: '#fff', padding: '3rem' }}>
-              <div style={{ fontSize: '3rem', marginBottom: '1rem' }}>🖼️</div>
-              <p style={{ marginBottom: '1rem' }}>Impossible d'afficher l'image.</p>
-              <a href={doc.url} download={doc.nom_fichier} className="btn btn-primary">⬇ Télécharger</a>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function ClientDocuments({ user, refreshUser }) {
-  const [pieces, setPieces] = useState([])
-  const [preview, setPreview] = useState(null)
-
-  const loadPieces = () => {
-    piecesAPI.list().then((r) => setPieces(r.data)).catch(() => {})
-  }
-
-  useEffect(() => { loadPieces() }, [])
-
-  return (
-    <div>
-      <div className="section-title">📁 Mes documents</div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem' }}>
-        <div className="card">
-          <h3 className="card-title">Uploader un document</h3>
-          <KYCUpload onUploaded={() => { loadPieces(); refreshUser() }} />
-        </div>
-        <div className="card">
-          <h3 className="card-title">Documents uploadés</h3>
-          {pieces.length === 0 ? (
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem' }}>Aucun document pour le moment.</p>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-              {pieces.map((p) => (
-                <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.75rem', background: 'var(--bg-card)', borderRadius: '8px', gap: '0.5rem' }}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: '0.875rem', fontWeight: 600, textTransform: 'capitalize' }}>{p.type_document.replace('_', ' ')}</div>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.nom_fichier}</div>
-                    <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{new Date(p.created_at).toLocaleDateString('fr-FR')}</div>
-                  </div>
-                  <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center', flexShrink: 0 }}>
-                    <Badge status={p.valide ? 'actif' : 'pending'} />
-                    <button
-                      className="btn btn-ghost btn-sm"
-                      title="Afficher"
-                      onClick={() => setPreview(p)}
-                    >👁</button>
-                    <a
-                      href={p.url}
-                      download={p.nom_fichier}
-                      className="btn btn-ghost btn-sm"
-                      title="Télécharger"
-                    >⬇</a>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {preview && <DocViewerModal doc={preview} onClose={() => setPreview(null)} />}
-    </div>
-  )
-}
-
-function ClientAlertes() {
-  const [alertes, setAlertes] = useState([])
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    alertesAPI.list().then((r) => setAlertes(r.data)).finally(() => setLoading(false))
-  }, [])
-
-  const marquerLue = async (id) => {
-    await alertesAPI.marquerLue(id)
-    setAlertes((prev) => prev.map((a) => a.id === id ? { ...a, lue: true } : a))
-  }
-
-  if (loading) return <LoadingCenter />
-
-  return (
-    <div>
-      <div className="page-header">
-        <div className="section-title">🔔 Mes alertes</div>
-        <button className="btn btn-ghost btn-sm" onClick={() => alertesAPI.marquerToutes().then(() => setAlertes((p) => p.map((a) => ({ ...a, lue: true }))))}>
-          Tout marquer comme lu
+        <button className="btn btn-sm" style={{ background: '#10b981', color: '#fff', border: 'none', fontSize: '0.75rem' }} onClick={onOpenSuivi}>
+          Voir dans Mon dossier →
         </button>
       </div>
-      {alertes.length === 0 ? (
-        <EmptyState icon="🔔" message="Aucune alerte." />
-      ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-          {alertes.map((a) => (
-            <div key={a.id} className="card" style={{ opacity: a.lue ? 0.6 : 1 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                <div>
-                  <div style={{ fontWeight: 600 }}>{a.titre}</div>
-                  <div style={{ color: 'var(--text-secondary)', fontSize: '0.875rem', marginTop: '0.25rem' }}>{a.message}</div>
-                  <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginTop: '0.5rem' }}>{new Date(a.created_at).toLocaleDateString('fr-FR')}</div>
+    )
+  }
+  if (action.action === 'kyc_required') {
+    return (
+      <div style={{
+        marginTop: '0.5rem',
+        padding: '0.6rem 0.9rem',
+        background: 'rgba(245,158,11,0.1)',
+        border: '1px solid rgba(245,158,11,0.3)',
+        borderRadius: '8px',
+        fontSize: '0.82rem',
+        color: '#fbbf24',
+        fontWeight: 600,
+      }}>
+        ⚠ Identité non vérifiée — ouvrez <strong>📁 Documents</strong> pour uploader votre CIN
+      </div>
+    )
+  }
+  if (action.action === 'devis_existant') {
+    return (
+      <div style={{
+        marginTop: '0.5rem',
+        padding: '0.6rem 0.9rem',
+        background: 'rgba(59,130,246,0.1)',
+        border: '1px solid rgba(59,130,246,0.3)',
+        borderRadius: '8px',
+        fontSize: '0.82rem',
+        color: '#93c5fd',
+      }}>
+        ℹ Devis existant : <strong>{action.numero_contrat}</strong> — consultez <strong>📊 Mon dossier</strong>
+      </div>
+    )
+  }
+  return null
+}
+
+function QuickReplies({ onSelect }) {
+  const replies = [
+    "Je veux assurer mon véhicule 🚗",
+    "Assurer un voyage à l'étranger ✈️",
+    "Comparer les offres disponibles",
+    "Suivre mes contrats et échéances",
+  ]
+  return (
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', padding: '0 1.25rem', marginBottom: '0.75rem' }}>
+      {replies.map((r) => (
+        <button
+          key={r}
+          onClick={() => onSelect(r)}
+          style={{
+            padding: '0.4rem 0.9rem',
+            borderRadius: '20px',
+            border: '1px solid var(--border-color)',
+            background: 'var(--bg-card)',
+            color: 'var(--text-secondary)',
+            fontSize: '0.78rem',
+            cursor: 'pointer',
+            transition: 'all 0.15s',
+          }}
+          onMouseEnter={(e) => { e.target.style.borderColor = 'var(--primary)'; e.target.style.color = 'var(--primary)' }}
+          onMouseLeave={(e) => { e.target.style.borderColor = 'var(--border-color)'; e.target.style.color = 'var(--text-secondary)' }}
+        >
+          {r}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+// ─── Mapping OCR → demandeDevis ──────────────────────────────────────────────
+
+function titleCase(str) {
+  if (!str) return null
+  return str.split(' ').map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ')
+}
+
+function ocnDateToIso(ddmmyyyy) {
+  if (!ddmmyyyy) return null
+  const parts = ddmmyyyy.split('/')
+  if (parts.length !== 3) return null
+  const [d, m, y] = parts
+  return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`
+}
+
+function calcAnneesPermis(dateDelivranceDdMmYyyy) {
+  if (!dateDelivranceDdMmYyyy) return null
+  const parts = dateDelivranceDdMmYyyy.split('/')
+  if (parts.length !== 3) return null
+  const year = parseInt(parts[2])
+  if (isNaN(year)) return null
+  return new Date().getFullYear() - year
+}
+
+function applyOcr(type, ocrData, prev) {
+  if (!ocrData) return prev
+  const next = {
+    vehicule: { ...prev.vehicule },
+    client: { ...prev.client },
+    conducteur_principal: { ...prev.conducteur_principal },
+    conducteurs_secondaires: prev.conducteurs_secondaires,
+    souscription: { ...prev.souscription },
+  }
+
+  if (type === 'carte_grise') {
+    const v = next.vehicule
+    if (ocrData.marque_vehicule && !v.marque)
+      v.marque = titleCase(ocrData.marque_vehicule)
+    if (ocrData.modele_vehicule && !v.modele)
+      v.modele = ocrData.modele_vehicule
+    if (ocrData.annee_vehicule && !v.annee_fabrication)
+      v.annee_fabrication = ocrData.annee_vehicule
+    if (ocrData.immatriculation && !v.numero_immatriculation)
+      v.numero_immatriculation = ocrData.immatriculation
+    if (ocrData.puissance_fiscale && !v.puissance_fiscale)
+      v.puissance_fiscale = ocrData.puissance_fiscale
+    if (ocrData.carburant && !v.carburant)
+      v.carburant = ocrData.carburant.toLowerCase()
+    if (ocrData.vin && !v.numero_chassis)
+      v.numero_chassis = ocrData.vin
+    if (ocrData.date_mise_circulation && !v.date_premiere_mise_circulation)
+      v.date_premiere_mise_circulation = ocrData.date_mise_circulation
+  }
+
+  if (type === 'cin') {
+    const cl = next.client
+    if (ocrData.cin_numero && !cl.cin)
+      cl.cin = ocrData.cin_numero
+    if (ocrData.nom && !cl.nom)
+      cl.nom = titleCase(ocrData.nom)
+    if (ocrData.prenom && !cl.prenom)
+      cl.prenom = titleCase(ocrData.prenom)
+    if (ocrData.date_naissance && !cl.date_naissance)
+      cl.date_naissance = ocnDateToIso(ocrData.date_naissance)
+    if (ocrData.adresse && !cl.adresse)
+      cl.adresse = ocrData.adresse
+    if (ocrData.metier && !cl.profession)
+      cl.profession = ocrData.metier
+  }
+
+  if (type === 'permis') {
+    const cp = next.conducteur_principal
+    if (ocrData.date_delivrance && !cp.date_delivrance_permis)
+      cp.date_delivrance_permis = ocnDateToIso(ocrData.date_delivrance)
+    if (ocrData.date_delivrance && !cp.annees_permis)
+      cp.annees_permis = calcAnneesPermis(ocrData.date_delivrance)
+    if (ocrData.categories?.length && !cp.categorie_permis) {
+      const cats = ocrData.categories
+      cp.categorie_permis = cats.includes('B') ? 'B' : cats[0]
+    }
+  }
+
+  return next
+}
+
+const CONDUCTEUR_SENTINELS = [null, undefined, 0, 1.0, 'aucun', 'B', false]
+
+function mergeContexteIntoDevis(prev, contexte) {
+  if (!contexte) return prev
+  const next = {
+    vehicule: { ...prev.vehicule },
+    client: { ...prev.client },
+    conducteur_principal: { ...prev.conducteur_principal },
+    conducteurs_secondaires: prev.conducteurs_secondaires,
+    souscription: { ...prev.souscription },
+  }
+  const v = contexte.vehicule || {}
+  Object.entries(v).forEach(([k, val]) => {
+    if (val !== null && val !== undefined && !next.vehicule[k]) next.vehicule[k] = val
+  })
+  const cp = contexte.conducteur_principal || {}
+  Object.entries(cp).forEach(([k, val]) => {
+    if (val !== null && val !== undefined && CONDUCTEUR_SENTINELS.includes(next.conducteur_principal[k]))
+      next.conducteur_principal[k] = val
+  })
+  const so = contexte.souscription || {}
+  Object.entries(so).forEach(([k, val]) => {
+    if (val === null || val === undefined) return
+    if (Array.isArray(val)) {
+      if (!(next.souscription[k] || []).length) next.souscription[k] = val
+    } else if (!next.souscription[k]) {
+      next.souscription[k] = val
+    }
+  })
+  return next
+}
+
+function buildEmptyDemandeDevis(user) {
+  return {
+    vehicule: {
+      marque: null, modele: null, version: null,
+      annee_fabrication: null, puissance_fiscale: null, puissance_reelle_kw: null,
+      carrosserie: null, genre: 'VP', usage: 'perso',
+      carburant: null, nombre_places: null, nombre_portes: null,
+      valeur_a_neuf: null, valeur_venale: null, poids_a_vide: null,
+      numero_chassis: null, numero_immatriculation: null,
+      zone_circulation: null, systeme_antivol: false,
+      parking_nuit: null, immatriculation_provisoire: false,
+      usage_professionnel_details: null, antecedents: 0,
+    },
+    client: {
+      type_client: 'particulier',
+      civilite: null,
+      nom: user?.nom || null,
+      prenom: user?.prenom || null,
+      cin: user?.cin_numero || null,
+      date_naissance: null,
+      profession: null,
+      situation_familiale: null,
+      adresse: user?.adresse || null,
+      gouvernorat: null,
+      code_postal: null,
+      telephone: user?.telephone || null,
+      email: user?.email || null,
+    },
+    conducteur_principal: {
+      age: null, date_delivrance_permis: null,
+      categorie_permis: 'B', annees_permis: null,
+      antecedents_sinistres_5ans: 0,
+      responsabilite_sinistres: 'aucun',
+      coefficient_bonus_malus: 1.0,
+      assureur_precedent: null,
+      duree_assurance_continue_mois: null,
+      resiliation_anterieure: false, motif_resiliation: null,
+    },
+    conducteurs_secondaires: [],
+    souscription: {
+      type_couverture: null,
+      garanties_optionnelles_demandees: [],
+      franchise_souhaitee: null,
+      date_effet: null,
+      duree_mois: 12,
+      mode_paiement: 'annuel',
+      fractionnement_prime: 1,
+      assurance_precedente_jointe: false,
+    },
+  }
+}
+
+function buildEmptyDemandeVoyage(user) {
+  return {
+    voyage: {
+      zone: null,
+      pays_destination: null,
+      date_depart: null,
+      date_retour: null,
+      nb_jours: null,
+      nb_voyageurs: 1,
+      age_voyageur_principal: null,
+      motif: null,
+    },
+    client: {
+      type_client: 'particulier',
+      nom: user?.nom || null,
+      prenom: user?.prenom || null,
+      cin: user?.cin_numero || null,
+      telephone: user?.telephone || null,
+      email: user?.email || null,
+    },
+    souscription: {
+      niveau_couverture: null,
+      options: [],
+      date_effet: null,
+    },
+  }
+}
+
+function mergeContexteIntoVoyage(prev, contexte) {
+  if (!contexte) return prev
+  const next = {
+    voyage: { ...prev.voyage },
+    client: { ...prev.client },
+    souscription: { ...prev.souscription },
+  }
+  const vy = contexte.voyage || {}
+  Object.entries(vy).forEach(([k, val]) => {
+    if (val !== null && val !== undefined && !next.voyage[k]) next.voyage[k] = val
+  })
+  const so = contexte.souscription || {}
+  if (so.niveau_couverture && !next.souscription.niveau_couverture)
+    next.souscription.niveau_couverture = so.niveau_couverture
+  if (Array.isArray(so.options) && so.options.length && !(next.souscription.options || []).length)
+    next.souscription.options = so.options
+  return next
+}
+
+export default function ClientView() {
+  const { user } = useAuth()
+  const [messages, setMessages] = useState([WELCOME_MSG])
+  const [input, setInput] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [conversationId, setConversationId] = useState(null)
+  const [showDocs, setShowDocs] = useState(false)
+  const [showSuivi, setShowSuivi] = useState(false)
+  const [showFormulaire, setShowFormulaire] = useState(false)
+  const [showQuick, setShowQuick] = useState(true)
+  const [produit, setProduit] = useState('auto')
+  const [demandeDevis, setDemandeDevis] = useState(() => buildEmptyDemandeDevis(user))
+  const [demandeVoyage, setDemandeVoyage] = useState(() => buildEmptyDemandeVoyage(user))
+  const [ocrToast, setOcrToast] = useState(null)
+  const messagesEndRef = useRef(null)
+  const inputRef = useRef(null)
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [messages])
+
+  const send = async (text, opts = {}) => {
+    const msg = (text || input).trim()
+    if (!msg || loading) return
+    setInput('')
+    setShowQuick(false)
+    setMessages((prev) => [...prev, { role: 'user', content: msg }])
+    setLoading(true)
+    const contexte = opts.contexte || (produit === 'voyage' ? demandeVoyage : demandeDevis)
+    try {
+      const { data } = await chatAPI.send({
+        message: msg,
+        conversation_id: conversationId,
+        contexte_devis: contexte,
+      })
+      setConversationId(data.conversation_id)
+      setMessages((prev) => [...prev, {
+        role: 'assistant',
+        content: data.response,
+        agent: data.agent,
+        model: data.model || null,
+        action_result: data.action_result || null,
+      }])
+      // Produit détecté par l'IA (auto vs voyage) → bascule le bon formulaire
+      const detecte = data.contexte_collecte?.type_produit
+      if (detecte === 'auto' || detecte === 'voyage') setProduit(detecte)
+      // Mise à jour du dossier depuis l'extraction du message
+      if (data.contexte_collecte) {
+        if (detecte === 'voyage') {
+          setDemandeVoyage((prev) => mergeContexteIntoVoyage(prev, data.contexte_collecte))
+        } else {
+          setDemandeDevis((prev) => mergeContexteIntoDevis(prev, data.contexte_collecte))
+        }
+      }
+    } catch {
+      setMessages((prev) => [...prev, {
+        role: 'assistant',
+        content: 'Désolé, une erreur est survenue. Veuillez réessayer.',
+        agent: 'agent_1',
+      }])
+    } finally {
+      setLoading(false)
+      inputRef.current?.focus()
+    }
+  }
+
+  const handleOcrExtracted = (type, ocrData) => {
+    setDemandeDevis((prev) => applyOcr(type, ocrData, prev))
+    const labels = { carte_grise: 'véhicule', cin: 'identité', permis: 'permis de conduire' }
+    setOcrToast(`✓ Données ${labels[type] || type} extraites automatiquement dans le formulaire`)
+    setTimeout(() => setOcrToast(null), 5000)
+  }
+
+  const handleOffreSelected = (offre) => {
+    const couvertureLabel = { tous_risques: 'Tous Risques', tiers_etendu: 'Tiers Étendu', tiers_simple: 'Tiers Simple' }
+    const msg = `Je prends le ${offre.nom} — ${offre.prime_estimee} DT/an (${couvertureLabel[offre.couverture] || offre.couverture})`
+    send(msg)
+  }
+
+  const handleOffreVoyageSelected = (offre) => {
+    const niveauLabel = { essentiel: 'Essentiel', confort: 'Confort', premium: 'Premium' }
+    const msg = `Je prends le ${offre.nom} — ${offre.prime_estimee} DT (${niveauLabel[offre.niveau] || offre.niveau})`
+    setProduit('voyage')
+    send(msg, { contexte: demandeVoyage })
+  }
+
+  const handleKey = (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() }
+  }
+
+  return (
+    <div style={{
+      display: 'flex',
+      flexDirection: 'column',
+      height: 'calc(100vh - 62px)',
+      background: 'var(--bg-primary)',
+      position: 'relative',
+    }}>
+      {/* ── Barre supérieure chat ─────────────────────────── */}
+      <div style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        padding: '0.75rem 1.25rem',
+        borderBottom: '1px solid var(--border-color)',
+        background: 'var(--bg-secondary)',
+        flexShrink: 0,
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+          <div style={{
+            width: '2.25rem', height: '2.25rem',
+            borderRadius: '50%',
+            background: 'var(--primary)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            fontSize: '1rem', flexShrink: 0,
+          }}>🤖</div>
+          <div>
+            <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>Assistant BrokerPro</div>
+            <div style={{ fontSize: '0.7rem', color: 'var(--accent-green)', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+              <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--accent-green)', display: 'inline-block' }} />
+              En ligne · 7 agents IA disponibles
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', gap: '0.6rem' }}>
+          <button
+            onClick={() => setShowDocs(true)}
+            style={{
+              display: 'flex', alignItems: 'center', gap: '0.4rem',
+              padding: '0.45rem 0.9rem',
+              borderRadius: '20px',
+              border: '1px solid var(--border-color)',
+              background: 'var(--bg-card)',
+              color: 'var(--text-secondary)',
+              fontSize: '0.8rem',
+              cursor: 'pointer',
+              fontWeight: 500,
+              transition: 'all 0.15s',
+            }}
+            onMouseEnter={(e) => e.currentTarget.style.borderColor = 'var(--primary)'}
+            onMouseLeave={(e) => e.currentTarget.style.borderColor = 'var(--border-color)'}
+          >
+            📁 <span>Documents</span>
+          </button>
+          <button
+            onClick={() => setShowFormulaire(true)}
+            style={{
+              display: 'flex', alignItems: 'center', gap: '0.4rem',
+              padding: '0.45rem 0.9rem',
+              borderRadius: '20px',
+              border: '1px solid var(--border-color)',
+              background: 'var(--bg-card)',
+              color: 'var(--text-secondary)',
+              fontSize: '0.8rem',
+              cursor: 'pointer',
+              fontWeight: 500,
+              transition: 'all 0.15s',
+            }}
+            onMouseEnter={(e) => e.currentTarget.style.borderColor = 'var(--accent-green)'}
+            onMouseLeave={(e) => e.currentTarget.style.borderColor = 'var(--border-color)'}
+          >
+            📋 <span>Devis</span>
+          </button>
+          <button
+            onClick={() => setShowSuivi(true)}
+            style={{
+              display: 'flex', alignItems: 'center', gap: '0.4rem',
+              padding: '0.45rem 0.9rem',
+              borderRadius: '20px',
+              border: '1px solid var(--border-color)',
+              background: 'var(--bg-card)',
+              color: 'var(--text-secondary)',
+              fontSize: '0.8rem',
+              cursor: 'pointer',
+              fontWeight: 500,
+              transition: 'all 0.15s',
+            }}
+            onMouseEnter={(e) => e.currentTarget.style.borderColor = 'var(--primary)'}
+            onMouseLeave={(e) => e.currentTarget.style.borderColor = 'var(--border-color)'}
+          >
+            📊 <span>Mon dossier</span>
+          </button>
+        </div>
+      </div>
+
+      {/* ── Toast OCR ────────────────────────────────────── */}
+      {ocrToast && (
+        <div style={{
+          position: 'absolute',
+          top: '70px',
+          left: '50%',
+          transform: 'translateX(-50%)',
+          zIndex: 500,
+          background: 'rgba(16,185,129,0.95)',
+          color: '#fff',
+          padding: '0.55rem 1.1rem',
+          borderRadius: '20px',
+          fontSize: '0.82rem',
+          fontWeight: 600,
+          boxShadow: '0 4px 12px rgba(0,0,0,0.25)',
+          whiteSpace: 'nowrap',
+          pointerEvents: 'none',
+        }}>
+          {ocrToast}
+        </div>
+      )}
+
+      {/* ── Zone messages ─────────────────────────────────── */}
+      <div style={{
+        flex: 1,
+        overflowY: 'auto',
+        padding: '1.25rem 0',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '0.25rem',
+      }}>
+        {messages.map((msg, i) => {
+          const isUser = msg.role === 'user'
+          const agentColor = AGENT_COLORS[msg.agent] || 'var(--primary)'
+          return (
+            <div key={i} style={{
+              display: 'flex',
+              flexDirection: isUser ? 'row-reverse' : 'row',
+              alignItems: 'flex-end',
+              gap: '0.6rem',
+              padding: '0.2rem 1.25rem',
+            }}>
+              {/* Avatar bot */}
+              {!isUser && (
+                <div style={{
+                  width: '1.8rem', height: '1.8rem',
+                  borderRadius: '50%',
+                  background: agentColor,
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  fontSize: '0.8rem', flexShrink: 0, marginBottom: '0.1rem',
+                  opacity: 0.9,
+                }}>
+                  🤖
                 </div>
-                {!a.lue && (
-                  <button className="btn btn-ghost btn-sm" onClick={() => marquerLue(a.id)}>Marquer comme lu</button>
+              )}
+
+              <div style={{ maxWidth: '70%', display: 'flex', flexDirection: 'column', alignItems: isUser ? 'flex-end' : 'flex-start' }}>
+                {/* Label agent */}
+                {!isUser && msg.agent && (
+                  <div style={{
+                    fontSize: '0.65rem',
+                    color: agentColor,
+                    fontWeight: 600,
+                    marginBottom: '0.25rem',
+                    paddingLeft: '0.25rem',
+                    letterSpacing: '0.03em',
+                    textTransform: 'uppercase',
+                  }}>
+                    {AGENT_LABELS[msg.agent] || msg.agent}
+                    {msg.model && <span style={{ fontWeight: 400, opacity: 0.6 }}> · {msg.model.split('/').pop()}</span>}
+                  </div>
                 )}
+
+                {/* Bulle */}
+                <div style={{
+                  padding: '0.7rem 1rem',
+                  borderRadius: isUser ? '18px 18px 4px 18px' : '18px 18px 18px 4px',
+                  background: isUser ? 'var(--primary)' : 'var(--bg-card)',
+                  color: isUser ? '#fff' : 'var(--text-primary)',
+                  fontSize: '0.875rem',
+                  lineHeight: 1.55,
+                  boxShadow: '0 1px 3px rgba(0,0,0,0.12)',
+                  border: isUser ? 'none' : '1px solid var(--border-color)',
+                  whiteSpace: 'pre-wrap',
+                  wordBreak: 'break-word',
+                }}>
+                  {msg.content}
+                  {msg.action_result && (
+                    <ActionCard action={msg.action_result} onOpenSuivi={() => setShowSuivi(true)} />
+                  )}
+                </div>
               </div>
             </div>
-          ))}
-        </div>
+          )
+        })}
+
+        {/* Typing indicator */}
+        {loading && (
+          <div style={{ display: 'flex', alignItems: 'flex-end', gap: '0.6rem', padding: '0.2rem 1.25rem' }}>
+            <div style={{ width: '1.8rem', height: '1.8rem', borderRadius: '50%', background: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.8rem', flexShrink: 0 }}>🤖</div>
+            <div style={{
+              padding: '0.7rem 1rem',
+              borderRadius: '18px 18px 18px 4px',
+              background: 'var(--bg-card)',
+              border: '1px solid var(--border-color)',
+              display: 'flex', alignItems: 'center', gap: '0.5rem',
+            }}>
+              <Spinner />
+              <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>En train de répondre…</span>
+            </div>
+          </div>
+        )}
+        <div ref={messagesEndRef} />
+      </div>
+
+      {/* ── Réponses rapides ──────────────────────────────── */}
+      {showQuick && <QuickReplies onSelect={send} />}
+
+      {/* ── Barre de saisie ───────────────────────────────── */}
+      <div style={{
+        padding: '0.75rem 1.25rem',
+        borderTop: '1px solid var(--border-color)',
+        background: 'var(--bg-secondary)',
+        display: 'flex',
+        alignItems: 'flex-end',
+        gap: '0.6rem',
+        flexShrink: 0,
+      }}>
+        {/* Bouton Documents (icône) */}
+        <button
+          title="Documents & KYC"
+          onClick={() => setShowDocs(true)}
+          style={{
+            width: '2.4rem', height: '2.4rem',
+            borderRadius: '50%',
+            border: '1px solid var(--border-color)',
+            background: 'var(--bg-card)',
+            cursor: 'pointer',
+            fontSize: '1rem',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            flexShrink: 0, transition: 'all 0.15s',
+          }}
+          onMouseEnter={(e) => e.currentTarget.style.borderColor = 'var(--primary)'}
+          onMouseLeave={(e) => e.currentTarget.style.borderColor = 'var(--border-color)'}
+        >
+          📎
+        </button>
+
+        {/* Bouton Formulaire devis */}
+        <button
+          title="Formulaire de devis complet"
+          onClick={() => setShowFormulaire(true)}
+          style={{
+            width: '2.4rem', height: '2.4rem',
+            borderRadius: '50%',
+            border: '1px solid var(--border-color)',
+            background: 'var(--bg-card)',
+            cursor: 'pointer',
+            fontSize: '1rem',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            flexShrink: 0, transition: 'all 0.15s',
+          }}
+          onMouseEnter={(e) => e.currentTarget.style.borderColor = 'var(--accent-green)'}
+          onMouseLeave={(e) => e.currentTarget.style.borderColor = 'var(--border-color)'}
+        >
+          📋
+        </button>
+
+        {/* Bouton Suivi (icône) */}
+        <button
+          title="Mon dossier"
+          onClick={() => setShowSuivi(true)}
+          style={{
+            width: '2.4rem', height: '2.4rem',
+            borderRadius: '50%',
+            border: '1px solid var(--border-color)',
+            background: 'var(--bg-card)',
+            cursor: 'pointer',
+            fontSize: '1rem',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            flexShrink: 0, transition: 'all 0.15s',
+          }}
+          onMouseEnter={(e) => e.currentTarget.style.borderColor = 'var(--primary)'}
+          onMouseLeave={(e) => e.currentTarget.style.borderColor = 'var(--border-color)'}
+        >
+          📊
+        </button>
+
+        {/* Champ de saisie */}
+        <textarea
+          ref={inputRef}
+          value={input}
+          onChange={(e) => {
+            setInput(e.target.value)
+            e.target.style.height = 'auto'
+            e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px'
+          }}
+          onKeyDown={handleKey}
+          placeholder="Décrivez votre besoin ou posez une question…"
+          disabled={loading}
+          rows={1}
+          style={{
+            flex: 1,
+            resize: 'none',
+            border: '1px solid var(--border-color)',
+            borderRadius: '22px',
+            padding: '0.6rem 1rem',
+            background: 'var(--bg-card)',
+            color: 'var(--text-primary)',
+            fontSize: '0.875rem',
+            outline: 'none',
+            fontFamily: 'inherit',
+            lineHeight: 1.5,
+            overflowY: 'auto',
+            maxHeight: '120px',
+            transition: 'border-color 0.15s',
+          }}
+          onFocus={(e) => e.target.style.borderColor = 'var(--primary)'}
+          onBlur={(e) => e.target.style.borderColor = 'var(--border-color)'}
+        />
+
+        {/* Bouton Envoyer */}
+        <button
+          onClick={() => send()}
+          disabled={loading || !input.trim()}
+          style={{
+            width: '2.4rem', height: '2.4rem',
+            borderRadius: '50%',
+            border: 'none',
+            background: input.trim() && !loading ? 'var(--primary)' : 'var(--border-color)',
+            color: '#fff',
+            cursor: input.trim() && !loading ? 'pointer' : 'default',
+            fontSize: '1rem',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            flexShrink: 0,
+            transition: 'all 0.15s',
+          }}
+        >
+          ➤
+        </button>
+      </div>
+
+      {/* ── Popups ───────────────────────────────────────── */}
+      {showDocs && <DocumentsPopup onClose={() => setShowDocs(false)} user={user} onOcrExtracted={handleOcrExtracted} />}
+      {showSuivi && <SuiviPopup onClose={() => setShowSuivi(false)} user={user} />}
+      {showFormulaire && produit === 'voyage' && (
+        <FormulaireDevisVoyage
+          onClose={() => setShowFormulaire(false)}
+          user={user}
+          demandeVoyage={demandeVoyage}
+          onChange={setDemandeVoyage}
+          onOffreSelected={handleOffreVoyageSelected}
+        />
+      )}
+      {showFormulaire && produit !== 'voyage' && (
+        <FormulaireDevis
+          onClose={() => setShowFormulaire(false)}
+          user={user}
+          demandeDevis={demandeDevis}
+          onChange={setDemandeDevis}
+          onOffreSelected={handleOffreSelected}
+        />
       )}
     </div>
   )

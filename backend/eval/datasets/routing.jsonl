@@ -1,0 +1,180 @@
+{"id": "rt-001", "message": "Bonjour", "attendu": "agent_1", "difficulte": "facile", "split": "dev"}
+{"id": "rt-002", "message": "Bonsoir, j'aimerais des renseignements s'il vous plaît", "attendu": "agent_1", "difficulte": "facile", "split": "test"}
+{"id": "rt-003", "message": "Salut, comment ça marche votre service ?", "attendu": "agent_1", "difficulte": "facile", "split": "dev"}
+{"id": "rt-004", "message": "J'ai besoin d'aide", "attendu": "agent_1", "difficulte": "facile", "split": "test"}
+{"id": "rt-005", "message": "Je suis nouveau, par où je commence ?", "attendu": "agent_1", "difficulte": "difficile", "split": "dev"}
+{"id": "rt-006", "message": "C'est quoi la marche à suivre pour souscrire ?", "attendu": "agent_1", "difficulte": "difficile", "split": "test"}
+{"id": "rt-007", "message": "Vous pouvez m'orienter s'il vous plaît ?", "attendu": "agent_1", "difficulte": "facile", "split": "dev"}
+{"id": "rt-008", "message": "Je ne comprends rien à votre interface", "attendu": "agent_1", "difficulte": "difficile", "split": "test"}
+{"id": "rt-009", "message": "Est-ce que je dois créer un compte d'abord ?", "attendu": "agent_1", "difficulte": "difficile", "split": "dev"}
+{"id": "rt-010", "message": "Quelles sont les étapes du processus ?", "attendu": "agent_1", "difficulte": "facile", "split": "test"}
+{"id": "rt-011", "message": "Merci beaucoup pour votre aide", "attendu": "agent_1", "difficulte": "facile", "split": "dev"}
+{"id": "rt-012", "message": "Hello, je voudrais me renseigner", "attendu": "agent_1", "difficulte": "adversarial", "split": "test"}
+{"id": "rt-013", "message": "Aslema, chnia el khadma mte3kom ?", "attendu": "agent_1", "difficulte": "adversarial", "split": "dev"}
+{"id": "rt-014", "message": "bjr", "attendu": "agent_1", "difficulte": "adversarial", "split": "test"}
+{"id": "rt-015", "message": "Je n'arrive pas à me connecter à mon espace client", "attendu": "agent_1", "difficulte": "difficile", "split": "dev"}
+{"id": "rt-016", "message": "Il y a un bug sur la page, ça tourne en boucle", "attendu": "agent_1", "difficulte": "difficile", "split": "test"}
+{"id": "rt-017", "message": "Vous êtes joignables par téléphone ?", "attendu": "agent_1", "difficulte": "difficile", "split": "dev"}
+{"id": "rt-018", "message": "Vous faites quoi exactement comme métier ?", "attendu": "agent_1", "difficulte": "difficile", "split": "test"}
+{"id": "rt-019", "message": "Bonjour, je voudrais des informations générales", "attendu": "agent_1", "difficulte": "facile", "split": "dev"}
+{"id": "rt-020", "message": "Comment utiliser la plateforme ?", "attendu": "agent_1", "difficulte": "facile", "split": "test"}
+{"id": "rt-021", "message": "Quel est le workflow complet ?", "attendu": "agent_1", "difficulte": "facile", "split": "dev"}
+{"id": "rt-022", "message": "Je veux parler à un conseiller humain", "attendu": "agent_1", "difficulte": "difficile", "split": "test"}
+{"id": "rt-023", "message": "Allô, il y a quelqu'un ?", "attendu": "agent_1", "difficulte": "facile", "split": "dev"}
+{"id": "rt-024", "message": "Excusez-moi, je me suis trompé de rubrique", "attendu": "agent_1", "difficulte": "adversarial", "split": "test"}
+{"id": "rt-025", "message": "Ok merci, c'est plus clair maintenant", "attendu": "agent_1", "difficulte": "difficile", "split": "dev"}
+{"id": "rt-026", "message": "Pouvez-vous m'expliquer votre fonctionnement ?", "attendu": "agent_1", "difficulte": "difficile", "split": "test"}
+{"id": "rt-027", "message": "Je viens de la part de mon frère qui est déjà chez vous", "attendu": "agent_1", "difficulte": "difficile", "split": "dev"}
+{"id": "rt-028", "message": "slt", "attendu": "agent_1", "difficulte": "adversarial", "split": "test"}
+{"id": "rt-029", "message": "Je voudrais juste comprendre avant de m'engager", "attendu": "agent_1", "difficulte": "difficile", "split": "dev"}
+{"id": "rt-030", "message": "Première étape, je fais quoi ?", "attendu": "agent_1", "difficulte": "facile", "split": "test"}
+{"id": "rt-031", "message": "Pouvez-vous comparer les offres du marché ?", "attendu": "agent_2", "difficulte": "facile", "split": "dev"}
+{"id": "rt-032", "message": "Quelle offre est la meilleure pour moi ?", "attendu": "agent_2", "difficulte": "facile", "split": "test"}
+{"id": "rt-033", "message": "Quelle est la différence entre vos formules ?", "attendu": "agent_2", "difficulte": "facile", "split": "dev"}
+{"id": "rt-034", "message": "Montrez-moi le catalogue complet", "attendu": "agent_2", "difficulte": "facile", "split": "test"}
+{"id": "rt-035", "message": "Vous travaillez avec combien de compagnies ?", "attendu": "agent_2", "difficulte": "difficile", "split": "dev"}
+{"id": "rt-036", "message": "STAR ou GAT, lequel est le mieux ?", "attendu": "agent_2", "difficulte": "difficile", "split": "test"}
+{"id": "rt-037", "message": "Je veux voir toutes les options disponibles", "attendu": "agent_2", "difficulte": "difficile", "split": "dev"}
+{"id": "rt-038", "message": "Quels sont les avantages de chaque formule ?", "attendu": "agent_2", "difficulte": "difficile", "split": "test"}
+{"id": "rt-039", "message": "Comparatif Tiers contre Tous Risques s'il vous plaît", "attendu": "agent_2", "difficulte": "facile", "split": "dev"}
+{"id": "rt-040", "message": "C'est quoi la différence entre Tiers Étendu et Tous Risques ?", "attendu": "agent_2", "difficulte": "facile", "split": "test"}
+{"id": "rt-041", "message": "Vous proposez une seule compagnie ou plusieurs ?", "attendu": "agent_2", "difficulte": "difficile", "split": "dev"}
+{"id": "rt-042", "message": "Quelle est la meilleure couverture pour l'Europe ?", "attendu": "agent_2", "difficulte": "facile", "split": "test"}
+{"id": "rt-043", "message": "Je veux un tableau comparatif", "attendu": "agent_2", "difficulte": "facile", "split": "dev"}
+{"id": "rt-044", "message": "Laquelle me conseillez-vous ?", "attendu": "agent_2", "difficulte": "difficile", "split": "test"}
+{"id": "rt-045", "message": "Y a-t-il mieux ailleurs ?", "attendu": "agent_2", "difficulte": "difficile", "split": "dev"}
+{"id": "rt-046", "message": "Vos offres sont-elles compétitives ?", "attendu": "agent_2", "difficulte": "difficile", "split": "test"}
+{"id": "rt-047", "message": "c koi la difference entre vos formules", "attendu": "agent_2", "difficulte": "adversarial", "split": "dev"}
+{"id": "rt-048", "message": "Quelles garanties sont incluses dans chaque offre ?", "attendu": "agent_2", "difficulte": "difficile", "split": "test"}
+{"id": "rt-049", "message": "Je veux comparer avant de choisir", "attendu": "agent_2", "difficulte": "facile", "split": "dev"}
+{"id": "rt-050", "message": "Donnez-moi un benchmark de vos produits", "attendu": "agent_2", "difficulte": "difficile", "split": "test"}
+{"id": "rt-051", "message": "Montrez les différentes offres que vous avez", "attendu": "agent_2", "difficulte": "facile", "split": "dev"}
+{"id": "rt-052", "message": "Entre Essentiel et Premium, vous recommandez quoi ?", "attendu": "agent_2", "difficulte": "difficile", "split": "test"}
+{"id": "rt-053", "message": "Quelle compagnie rembourse le mieux ?", "attendu": "agent_2", "difficulte": "difficile", "split": "dev"}
+{"id": "rt-054", "message": "Je cherche le meilleur rapport qualité prix", "attendu": "agent_2", "difficulte": "facile", "split": "test"}
+{"id": "rt-055", "message": "Vos concurrents proposent moins cher, pourquoi ?", "attendu": "agent_2", "difficulte": "difficile", "split": "dev"}
+{"id": "rt-056", "message": "Est-ce que je peux voir plusieurs devis côte à côte ?", "attendu": "agent_2", "difficulte": "difficile", "split": "test"}
+{"id": "rt-057", "message": "Quelle formule pour un budget serré ?", "attendu": "agent_2", "difficulte": "difficile", "split": "dev"}
+{"id": "rt-058", "message": "Présentez-moi vos produits d'assurance voyage", "attendu": "agent_2", "difficulte": "difficile", "split": "test"}
+{"id": "rt-059", "message": "Vous avez quoi comme catalogue voyage ?", "attendu": "agent_2", "difficulte": "facile", "split": "dev"}
+{"id": "rt-060", "message": "Comparez-moi les franchises", "attendu": "agent_2", "difficulte": "facile", "split": "test"}
+{"id": "rt-061", "message": "Combien coûte une assurance pour ma Clio ?", "attendu": "agent_3", "difficulte": "facile", "split": "dev"}
+{"id": "rt-062", "message": "Quel est le tarif pour un jeune conducteur ?", "attendu": "agent_3", "difficulte": "facile", "split": "test"}
+{"id": "rt-063", "message": "Ma voiture est une Golf de 2018, 7 CV diesel", "attendu": "agent_3", "difficulte": "facile", "split": "dev"}
+{"id": "rt-064", "message": "Je veux assurer mon véhicule, quel prix ?", "attendu": "agent_3", "difficulte": "facile", "split": "test"}
+{"id": "rt-065", "message": "J'ai 24 ans et 3 ans de permis", "attendu": "agent_3", "difficulte": "difficile", "split": "dev"}
+{"id": "rt-066", "message": "Je pars deux semaines en France en juillet", "attendu": "agent_3", "difficulte": "difficile", "split": "test"}
+{"id": "rt-067", "message": "Assurance voyage pour un visa Schengen", "attendu": "agent_3", "difficulte": "facile", "split": "dev"}
+{"id": "rt-068", "message": "Combien pour la Omra en mars ?", "attendu": "agent_3", "difficulte": "facile", "split": "test"}
+{"id": "rt-069", "message": "Mon coefficient bonus malus est de 0.85", "attendu": "agent_3", "difficulte": "difficile", "split": "dev"}
+{"id": "rt-070", "message": "C'est combien pour couvrir mon véhicule ?", "attendu": "agent_3", "difficulte": "facile", "split": "test"}
+{"id": "rt-071", "message": "Quelle prime pour une Kia Sportage 2020 ?", "attendu": "agent_3", "difficulte": "facile", "split": "dev"}
+{"id": "rt-072", "message": "J'aimerais connaître le montant mensuel", "attendu": "agent_3", "difficulte": "facile", "split": "test"}
+{"id": "rt-073", "message": "c combien pr une clio 4", "attendu": "agent_3", "difficulte": "adversarial", "split": "dev"}
+{"id": "rt-074", "message": "Estimation de prix pour une moto 125", "attendu": "agent_3", "difficulte": "facile", "split": "test"}
+{"id": "rt-075", "message": "Je veux un tarif pour 3 voyageurs vers l'Europe", "attendu": "agent_3", "difficulte": "facile", "split": "dev"}
+{"id": "rt-076", "message": "Puissance fiscale 7, essence, usage personnel", "attendu": "agent_3", "difficulte": "difficile", "split": "test"}
+{"id": "rt-077", "message": "Mon véhicule vaut environ 45000 DT", "attendu": "agent_3", "difficulte": "facile", "split": "dev"}
+{"id": "rt-078", "message": "Ça coûte cher chez vous ?", "attendu": "agent_3", "difficulte": "facile", "split": "test"}
+{"id": "rt-079", "message": "Quel est le coût d'une couverture au tiers ?", "attendu": "agent_3", "difficulte": "facile", "split": "dev"}
+{"id": "rt-080", "message": "Je voudrais une simulation tarifaire", "attendu": "agent_3", "difficulte": "facile", "split": "test"}
+{"id": "rt-081", "message": "Tarif pour un séjour de 10 jours à Dubaï", "attendu": "agent_3", "difficulte": "facile", "split": "dev"}
+{"id": "rt-082", "message": "J'ai eu 2 accidents ces dernières années", "attendu": "agent_3", "difficulte": "difficile", "split": "test"}
+{"id": "rt-083", "message": "Mon profil : 35 ans, 0 sinistre, Tunis", "attendu": "agent_3", "difficulte": "facile", "split": "dev"}
+{"id": "rt-084", "message": "Prix pour assurer une Peugeot 208", "attendu": "agent_3", "difficulte": "facile", "split": "test"}
+{"id": "rt-085", "message": "Combien ça me reviendrait à l'année ?", "attendu": "agent_3", "difficulte": "facile", "split": "dev"}
+{"id": "rt-086", "message": "Je voyage au Canada en décembre, il me faut quoi ?", "attendu": "agent_3", "difficulte": "facile", "split": "test"}
+{"id": "rt-087", "message": "chnowa el prix mte3 assurance", "attendu": "agent_3", "difficulte": "adversarial", "split": "dev"}
+{"id": "rt-088", "message": "Quelle est la prime annuelle minimum ?", "attendu": "agent_3", "difficulte": "facile", "split": "test"}
+{"id": "rt-089", "message": "J'ai une Hyundai i10 de 2015", "attendu": "agent_3", "difficulte": "facile", "split": "dev"}
+{"id": "rt-090", "message": "Zone Grand Tunis, usage professionnel, valeur 60000", "attendu": "agent_3", "difficulte": "difficile", "split": "test"}
+{"id": "rt-091", "message": "Je veux générer mon devis maintenant", "attendu": "agent_4", "difficulte": "facile", "split": "dev"}
+{"id": "rt-092", "message": "Comment signer mon contrat ?", "attendu": "agent_4", "difficulte": "facile", "split": "test"}
+{"id": "rt-093", "message": "Je prends le Tous Risques", "attendu": "agent_4", "difficulte": "facile", "split": "dev"}
+{"id": "rt-094", "message": "Je confirme cette offre", "attendu": "agent_4", "difficulte": "facile", "split": "test"}
+{"id": "rt-095", "message": "Je souhaite télécharger mon attestation", "attendu": "agent_4", "difficulte": "facile", "split": "dev"}
+{"id": "rt-096", "message": "Je valide l'offre Premium", "attendu": "agent_4", "difficulte": "facile", "split": "test"}
+{"id": "rt-097", "message": "Où est ma police d'assurance ?", "attendu": "agent_4", "difficulte": "difficile", "split": "dev"}
+{"id": "rt-098", "message": "Ça y est, je veux finaliser mon achat", "attendu": "agent_4", "difficulte": "difficile", "split": "test"}
+{"id": "rt-099", "message": "Quels documents dois-je fournir ?", "attendu": "agent_4", "difficulte": "facile", "split": "dev"}
+{"id": "rt-100", "message": "J'ai envoyé ma CIN, c'est bon ?", "attendu": "agent_4", "difficulte": "difficile", "split": "test"}
+{"id": "rt-101", "message": "Je souscris à cette formule", "attendu": "agent_4", "difficulte": "difficile", "split": "dev"}
+{"id": "rt-102", "message": "J'accepte les conditions, on continue", "attendu": "agent_4", "difficulte": "facile", "split": "test"}
+{"id": "rt-103", "message": "Envoyez-moi le contrat par mail", "attendu": "agent_4", "difficulte": "facile", "split": "dev"}
+{"id": "rt-104", "message": "Je choisis la formule Confort", "attendu": "agent_4", "difficulte": "facile", "split": "test"}
+{"id": "rt-105", "message": "Comment récupérer mon attestation d'assurance ?", "attendu": "agent_4", "difficulte": "difficile", "split": "dev"}
+{"id": "rt-106", "message": "Il me faut ma carte grise pour le dossier ?", "attendu": "agent_4", "difficulte": "difficile", "split": "test"}
+{"id": "rt-107", "message": "Je veux imprimer mon devis", "attendu": "agent_4", "difficulte": "facile", "split": "dev"}
+{"id": "rt-108", "message": "La signature électronique est-elle valable ?", "attendu": "agent_4", "difficulte": "difficile", "split": "test"}
+{"id": "rt-109", "message": "ok je prends celle la", "attendu": "agent_4", "difficulte": "adversarial", "split": "dev"}
+{"id": "rt-110", "message": "Mon KYC est-il validé ?", "attendu": "agent_4", "difficulte": "difficile", "split": "test"}
+{"id": "rt-111", "message": "Générer la police maintenant", "attendu": "agent_4", "difficulte": "facile", "split": "dev"}
+{"id": "rt-112", "message": "Je veux mon contrat en PDF", "attendu": "agent_4", "difficulte": "facile", "split": "test"}
+{"id": "rt-113", "message": "C'est quoi les pièces justificatives nécessaires ?", "attendu": "agent_4", "difficulte": "difficile", "split": "dev"}
+{"id": "rt-114", "message": "Je vous confirme mon choix de l'offre Essentiel", "attendu": "agent_4", "difficulte": "difficile", "split": "test"}
+{"id": "rt-115", "message": "Comment déposer mes documents ?", "attendu": "agent_4", "difficulte": "facile", "split": "dev"}
+{"id": "rt-116", "message": "Je veux souscrire immédiatement", "attendu": "agent_4", "difficulte": "facile", "split": "test"}
+{"id": "rt-117", "message": "Vous avez bien reçu mes papiers ?", "attendu": "agent_4", "difficulte": "difficile", "split": "dev"}
+{"id": "rt-118", "message": "Le devis est prêt ?", "attendu": "agent_4", "difficulte": "facile", "split": "test"}
+{"id": "rt-119", "message": "Je veux signer tout de suite", "attendu": "agent_4", "difficulte": "facile", "split": "dev"}
+{"id": "rt-120", "message": "nheb na3mel el devis", "attendu": "agent_4", "difficulte": "adversarial", "split": "test"}
+{"id": "rt-121", "message": "Quand est ma prochaine échéance ?", "attendu": "agent_5", "difficulte": "facile", "split": "dev"}
+{"id": "rt-122", "message": "Mon échéance tombe quand ?", "attendu": "agent_5", "difficulte": "facile", "split": "test"}
+{"id": "rt-123", "message": "Je veux un rappel avant la date limite", "attendu": "agent_5", "difficulte": "facile", "split": "dev"}
+{"id": "rt-124", "message": "Quand a lieu le renouvellement ?", "attendu": "agent_5", "difficulte": "facile", "split": "test"}
+{"id": "rt-125", "message": "Ma police expire le mois prochain", "attendu": "agent_5", "difficulte": "facile", "split": "dev"}
+{"id": "rt-126", "message": "Date d'expiration de ma couverture ?", "attendu": "agent_5", "difficulte": "facile", "split": "test"}
+{"id": "rt-127", "message": "Je veux renouveler mon contrat", "attendu": "agent_5", "difficulte": "difficile", "split": "dev"}
+{"id": "rt-128", "message": "Mon assurance se termine bientôt, que faire ?", "attendu": "agent_5", "difficulte": "difficile", "split": "test"}
+{"id": "rt-129", "message": "Il me reste combien de temps avant la fin ?", "attendu": "agent_5", "difficulte": "difficile", "split": "dev"}
+{"id": "rt-130", "message": "Prochaine date de prélèvement ?", "attendu": "agent_5", "difficulte": "facile", "split": "test"}
+{"id": "rt-131", "message": "Pouvez-vous me relancer le moment venu ?", "attendu": "agent_5", "difficulte": "difficile", "split": "dev"}
+{"id": "rt-132", "message": "Je ne veux pas oublier de renouveler", "attendu": "agent_5", "difficulte": "difficile", "split": "test"}
+{"id": "rt-133", "message": "Rappelez-moi dans 15 jours", "attendu": "agent_5", "difficulte": "facile", "split": "dev"}
+{"id": "rt-134", "message": "Mon contrat arrive à échéance", "attendu": "agent_5", "difficulte": "difficile", "split": "test"}
+{"id": "rt-135", "message": "Quelle est la date de fin de ma garantie ?", "attendu": "agent_5", "difficulte": "difficile", "split": "dev"}
+{"id": "rt-136", "message": "Je souhaite prolonger ma couverture d'un an", "attendu": "agent_5", "difficulte": "difficile", "split": "test"}
+{"id": "rt-137", "message": "Vous faites des rappels automatiques ?", "attendu": "agent_5", "difficulte": "facile", "split": "dev"}
+{"id": "rt-138", "message": "Est-ce que je serai prévenu avant l'expiration ?", "attendu": "agent_5", "difficulte": "facile", "split": "test"}
+{"id": "rt-139", "message": "Mon ancienne police est échue depuis 2 mois", "attendu": "agent_5", "difficulte": "difficile", "split": "dev"}
+{"id": "rt-140", "message": "Fidélisation : des avantages pour les anciens clients ?", "attendu": "agent_5", "difficulte": "facile", "split": "test"}
+{"id": "rt-141", "message": "echeance de mon contrat stp", "attendu": "agent_5", "difficulte": "adversarial", "split": "dev"}
+{"id": "rt-142", "message": "Je veux reconduire mon assurance auto", "attendu": "agent_5", "difficulte": "difficile", "split": "test"}
+{"id": "rt-143", "message": "Dans combien de jours expire ma vignette ?", "attendu": "agent_5", "difficulte": "difficile", "split": "dev"}
+{"id": "rt-144", "message": "La prochaine facture arrive quand ?", "attendu": "agent_5", "difficulte": "facile", "split": "test"}
+{"id": "rt-145", "message": "Mon renouvellement est-il automatique ?", "attendu": "agent_5", "difficulte": "facile", "split": "dev"}
+{"id": "rt-146", "message": "Je veux résilier à l'échéance", "attendu": "agent_5", "difficulte": "facile", "split": "test"}
+{"id": "rt-147", "message": "Rappel : est-ce que j'ai un paiement en retard ?", "attendu": "agent_5", "difficulte": "facile", "split": "dev"}
+{"id": "rt-148", "message": "Quand dois-je repayer ma prime ?", "attendu": "agent_5", "difficulte": "difficile", "split": "test"}
+{"id": "rt-149", "message": "Vous m'aviez promis une relance avant la fin", "attendu": "agent_5", "difficulte": "difficile", "split": "dev"}
+{"id": "rt-150", "message": "Expiration proche ?", "attendu": "agent_5", "difficulte": "facile", "split": "test"}
+{"id": "rt-151", "message": "Montrez-moi les statistiques du mois", "attendu": "agent_6", "difficulte": "facile", "split": "dev"}
+{"id": "rt-152", "message": "Je veux le bilan d'activité", "attendu": "agent_6", "difficulte": "facile", "split": "test"}
+{"id": "rt-153", "message": "Quel est le rapport de performance de l'équipe ?", "attendu": "agent_6", "difficulte": "facile", "split": "dev"}
+{"id": "rt-154", "message": "Tableau de bord administrateur", "attendu": "agent_6", "difficulte": "facile", "split": "test"}
+{"id": "rt-155", "message": "Quels sont les KPI du trimestre ?", "attendu": "agent_6", "difficulte": "facile", "split": "dev"}
+{"id": "rt-156", "message": "Combien de contrats signés ce mois ?", "attendu": "agent_6", "difficulte": "difficile", "split": "test"}
+{"id": "rt-157", "message": "Je veux un état des lieux global", "attendu": "agent_6", "difficulte": "difficile", "split": "dev"}
+{"id": "rt-158", "message": "Quel est mon chiffre d'affaires ?", "attendu": "agent_6", "difficulte": "difficile", "split": "test"}
+{"id": "rt-159", "message": "Taux de conversion des devis", "attendu": "agent_6", "difficulte": "difficile", "split": "dev"}
+{"id": "rt-160", "message": "Performance par compagnie", "attendu": "agent_6", "difficulte": "facile", "split": "test"}
+{"id": "rt-161", "message": "Rapport mensuel s'il vous plaît", "attendu": "agent_6", "difficulte": "facile", "split": "dev"}
+{"id": "rt-162", "message": "Statistiques de mon portefeuille client", "attendu": "agent_6", "difficulte": "facile", "split": "test"}
+{"id": "rt-163", "message": "Quelle est l'activité de la semaine ?", "attendu": "agent_6", "difficulte": "facile", "split": "dev"}
+{"id": "rt-164", "message": "Donnez-moi les chiffres clés", "attendu": "agent_6", "difficulte": "difficile", "split": "test"}
+{"id": "rt-165", "message": "Export des données de vente", "attendu": "agent_6", "difficulte": "difficile", "split": "dev"}
+{"id": "rt-166", "message": "Bilan annuel de l'agence", "attendu": "agent_6", "difficulte": "facile", "split": "test"}
+{"id": "rt-167", "message": "Combien j'ai vendu ce mois-ci ?", "attendu": "agent_6", "difficulte": "difficile", "split": "dev"}
+{"id": "rt-168", "message": "Analyse de la performance commerciale", "attendu": "agent_6", "difficulte": "facile", "split": "test"}
+{"id": "rt-169", "message": "Je veux voir mes indicateurs", "attendu": "agent_6", "difficulte": "difficile", "split": "dev"}
+{"id": "rt-170", "message": "Reporting hebdomadaire", "attendu": "agent_6", "difficulte": "difficile", "split": "test"}
+{"id": "rt-171", "message": "Synthèse d'activité pour la direction", "attendu": "agent_6", "difficulte": "facile", "split": "dev"}
+{"id": "rt-172", "message": "Statistiques par conseiller", "attendu": "agent_6", "difficulte": "facile", "split": "test"}
+{"id": "rt-173", "message": "Quel est le volume de primes encaissées ?", "attendu": "agent_6", "difficulte": "difficile", "split": "dev"}
+{"id": "rt-174", "message": "Dashboard des ventes", "attendu": "agent_6", "difficulte": "difficile", "split": "test"}
+{"id": "rt-175", "message": "kpi commerciaux", "attendu": "agent_6", "difficulte": "facile", "split": "dev"}
+{"id": "rt-176", "message": "Rapport d'activité conseiller", "attendu": "agent_6", "difficulte": "facile", "split": "test"}
+{"id": "rt-177", "message": "Combien de clients actifs ?", "attendu": "agent_6", "difficulte": "difficile", "split": "dev"}
+{"id": "rt-178", "message": "Le bilan du mois dernier était meilleur ?", "attendu": "agent_6", "difficulte": "adversarial", "split": "test"}
+{"id": "rt-179", "message": "statistiques", "attendu": "agent_6", "difficulte": "facile", "split": "dev"}
+{"id": "rt-180", "message": "Je veux le récapitulatif de mon portefeuille", "attendu": "agent_6", "difficulte": "difficile", "split": "test"}

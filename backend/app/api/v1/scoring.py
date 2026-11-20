@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
 from beanie import PydanticObjectId
 
-from app.models.schemas import User, Sinistre, Contrat
+from app.models.schemas import User, Contrat
 from app.core.dependencies import require_conseiller_or_admin
 from app.services.agent import compute_risk_score
 
@@ -21,6 +21,7 @@ class ScoringRequest(BaseModel):
     valeur_venale: Optional[float] = None
     zone: Optional[str] = "autre"   # "tunis" | "autre"
     type_vehicule: Optional[str] = None
+    antecedents_sinistres_5ans: Optional[int] = 0   # Antecedents declares par le client
 
 
 @router.post("/calculer")
@@ -32,10 +33,6 @@ async def calculer_score(
     if not client:
         raise HTTPException(status_code=404, detail="Client introuvable")
 
-    # Historique sinistres
-    sinistres = await Sinistre.find(Sinistre.client_id == client.id).to_list()
-    sinistres_acceptes = [s for s in sinistres if s.statut == "accepte"]
-
     # Âge calculé depuis la date de naissance
     age = body.age
     if not age and client.date_naissance:
@@ -44,7 +41,7 @@ async def calculer_score(
     profile = {
         "age": age or 35,
         "annees_permis": body.annees_permis or 5,
-        "nb_sinistres": len(sinistres_acceptes),
+        "nb_sinistres": body.antecedents_sinistres_5ans or 0,
         "valeur_venale": body.valeur_venale or 30000,
         "zone": body.zone or "autre",
     }
@@ -54,7 +51,6 @@ async def calculer_score(
         "client_id": body.client_id,
         "client_nom": f"{client.prenom} {client.nom}",
         **result,
-        "nb_sinistres_historique": len(sinistres_acceptes),
         "profile_utilise": profile,
     }
 
@@ -68,7 +64,6 @@ async def get_score_client(
     if not client:
         raise HTTPException(status_code=404, detail="Client introuvable")
 
-    sinistres = await Sinistre.find(Sinistre.client_id == client.id).to_list()
     contrats = await Contrat.find(Contrat.client_id == client.id, Contrat.statut == "actif").to_list()
 
     # Score basique avec les données disponibles
@@ -79,7 +74,7 @@ async def get_score_client(
     profile = {
         "age": age or 35,
         "annees_permis": 5,
-        "nb_sinistres": len([s for s in sinistres if s.statut == "accepte"]),
+        "nb_sinistres": 0,
         "valeur_venale": 30000,
         "zone": "autre",
     }
@@ -90,6 +85,5 @@ async def get_score_client(
         "client_nom": f"{client.prenom} {client.nom}",
         "kyc_status": client.kyc_status,
         "nb_contrats_actifs": len(contrats),
-        "nb_sinistres_total": len(sinistres),
         **result,
     }

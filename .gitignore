@@ -43,3 +43,6 @@ Thumbs.db
 
 # Docker volumes data
 data/
+
+# Rapports d'évaluation horodatés (seul dernier.md est suivi)
+backend/eval/rapports/rapport-*

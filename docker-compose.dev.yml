@@ -12,6 +12,9 @@ services:
       - uploads_data:/app/uploads
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
     restart: unless-stopped
+    dns:
+      - 8.8.8.8
+      - 8.8.4.4
 
   frontend:
     image: node:20-alpine
@@ -20,7 +23,7 @@ services:
       - "3000:3000"
     volumes:
       - ./frontend:/app
-    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    command: sh -c "[ -d node_modules ] || npm install; npm run dev -- --host 0.0.0.0"
     environment:
       - VITE_API_URL=http://localhost:8000
     depends_on:

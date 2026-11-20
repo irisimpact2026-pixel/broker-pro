@@ -16,15 +16,12 @@ class Settings(BaseSettings):
     # OpenRouter LLM
     OPENROUTER_API_KEY: str = ""
     OPENROUTER_BASE_URL: str = "https://openrouter.ai/api/v1"
-    OPENROUTER_MODEL: str = "meta-llama/llama-3-8b-instruct"
+    OPENROUTER_MODEL: str = "meta-llama/llama-3.1-8b-instruct"
+    OPENROUTER_VISION_MODEL: str = "google/gemini-2.5-pro"
 
     # Google Apps Script
     APPS_SCRIPT_URL: str = ""
 
-    # Veriff KYC
-    VERIFF_API_KEY: str = ""
-    VERIFF_BASE_URL: str = "https://stationapi.veriff.com/v1"
-    VERIFF_WEBHOOK_SECRET: str = ""
 
     # Uploads
     UPLOAD_DIR: str = "./uploads"

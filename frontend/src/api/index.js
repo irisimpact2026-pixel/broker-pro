@@ -34,14 +34,6 @@ export const offresAPI = {
   update: (id, data) => api.put(`/offres/${id}`, data),
 }
 
-// ─── Sinistres ────────────────────────────────────────────────────────────
-export const sinistresAPI = {
-  list: (params) => api.get('/sinistres', { params }),
-  get: (id) => api.get(`/sinistres/${id}`),
-  declare: (data) => api.post('/sinistres', data),
-  update: (id, data) => api.put(`/sinistres/${id}`, data),
-}
-
 // ─── Documents ────────────────────────────────────────────────────────────
 export const documentsAPI = {
   genererDevis: (id) => api.post(`/documents/generer-devis/${id}`),
@@ -56,6 +48,9 @@ export const piecesAPI = {
   list: () => api.get('/pieces-jointes'),
   listByClient: (clientId) => api.get(`/pieces-jointes/client/${clientId}`),
   initierKYC: () => api.post('/pieces-jointes/kyc/initier'),
+  updateOcr: (pieceId, ocrExtrait) => api.put(`/pieces-jointes/${pieceId}/ocr`, { ocr_extrait: ocrExtrait }),
+  valider: (pieceId) => api.put(`/pieces-jointes/${pieceId}/valider`),
+  relancerOcr: (pieceId) => api.post(`/pieces-jointes/${pieceId}/relancer-ocr`),
 }
 
 // ─── Alertes ──────────────────────────────────────────────────────────────
@@ -80,10 +75,28 @@ export const usersAPI = {
   updateMe: (data) => api.put('/users/me', data),
   update: (id, data) => api.put(`/users/${id}`, data),
   deactivate: (id) => api.delete(`/users/${id}`),
+  setKyc: (id, decision, note) => api.put(`/users/${id}/kyc`, { decision, note }),
 }
 
 // ─── Scoring ──────────────────────────────────────────────────────────────
 export const scoringAPI = {
   calculer: (data) => api.post('/scoring/calculer', data),
   get: (clientId) => api.get(`/scoring/${clientId}`),
+}
+
+// ─── Workflow step ─────────────────────────────────────────────────────────
+export const workflowAPI = {
+  advance: (step) => api.patch('/users/me/workflow_step', { step }),
+}
+
+// ─── Tarification ─────────────────────────────────────────────────────────
+export const tarificationAPI = {
+  calculer: (vehiculeData) => api.post('/tarification/calculer', vehiculeData),
+  devisComplet: (demandeDevis) => api.post('/tarification/devis-complet', demandeDevis),
+  voyage: (demandeDevisVoyage) => api.post('/tarification/voyage', demandeDevisVoyage),
+}
+
+// ─── Monitoring (endpoint racine, pas sous /api/v1) ───────────────────────
+export const monitoringAPI = {
+  metrics: () => fetch('/metrics').then((r) => r.json()),
 }

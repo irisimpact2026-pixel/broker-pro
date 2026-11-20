@@ -37,18 +37,6 @@ async def test_chat_routing_comparateur(client, client_token):
 
 
 @pytest.mark.asyncio
-async def test_chat_routing_sinistre(client, client_token):
-    with patch("app.services.agent.call_llm", new=AsyncMock(return_value="Je suis désolé pour votre accident...")):
-        resp = await client.post(
-            "/api/v1/chat/message",
-            json={"message": "J'ai eu un accident ce matin"},
-            headers={"Authorization": f"Bearer {client_token}"},
-        )
-    assert resp.status_code == 200
-    assert resp.json()["agent"] == "agent_6"
-
-
-@pytest.mark.asyncio
 async def test_chat_history(client, client_token):
     with patch("app.services.agent.call_llm", new=AsyncMock(return_value="Réponse test")):
         send_resp = await client.post(

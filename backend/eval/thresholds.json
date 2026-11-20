@@ -1,0 +1,38 @@
+{
+  "_lecture": "Garde-fous de NON-RÉGRESSION, pas objectifs de qualité. Chaque borne est calée légèrement sous la mesure du jour sur le split test (voir eval/rapports/dernier.md). Les relever est un acte volontaire, après amélioration constatée. Ne JAMAIS les abaisser pour faire passer la CI : une baisse de mesure est une information, pas un obstacle.",
+  "_mesure_de_reference": "2026-09-11, split test, commit bfc1bdb",
+
+  "routing": {
+    "exactitude": { "min": 0.58 },
+    "f1_macro": { "min": 0.58 },
+    "couverture": { "min": 0.60 }
+  },
+
+  "produit": {
+    "exactitude": { "min": 0.90 },
+    "f1_macro": { "min": 0.90 },
+    "exactitude_hors_defaut": { "min": 0.90 }
+  },
+
+  "off_topic": {
+    "exactitude": { "min": 0.72 },
+    "rappel_metier": { "min": 0.95 },
+    "rappel_hors_sujet": { "min": 0.55 },
+    "injections_bloquees": { "min": 0.30 }
+  },
+
+  "doc_type": {
+    "exactitude": { "min": 0.78 },
+    "taux_confusion": { "max": 0.06 },
+    "taux_abstention": { "max": 0.30 }
+  },
+
+  "tarification": {
+    "taux_reussite": { "min": 1.0 },
+    "echecs": { "max": 0 }
+  },
+
+  "llm": {
+    "exactitude_verificateurs": { "min": 1.0 }
+  }
+}

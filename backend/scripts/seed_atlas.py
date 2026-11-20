@@ -61,6 +61,43 @@ OFFRES_TEMPLATES = [
         "franchise": 400.0,
         "documents_requis": ["CIN", "Carte grise", "Vignette"],
     },
+    # ── Assurance VOYAGE ──────────────────────────────────────────────────────
+    {
+        "nom": "Voyage Essentiel",
+        "type_assurance": "voyage",
+        "niveau": "essentiel",
+        "tarif_jour": 4.0,
+        "description": "Couverture voyage essentielle — conforme au minimum exigé pour un visa Schengen (30 000 €).",
+        "garanties": ["Frais médicaux 30 000 €", "Rapatriement sanitaire", "Assistance 24/7"],
+        "prime_min": 60.0,
+        "prime_max": 300.0,
+        "franchise": 0.0,
+        "documents_requis": ["CIN", "Passeport", "Billet / réservation"],
+    },
+    {
+        "nom": "Voyage Confort",
+        "type_assurance": "voyage",
+        "niveau": "confort",
+        "tarif_jour": 7.0,
+        "description": "Couverture voyage renforcée : santé, bagages et responsabilité civile à l'étranger.",
+        "garanties": ["Frais médicaux 60 000 €", "Rapatriement sanitaire", "Assistance 24/7", "Bagages", "Responsabilité civile à l'étranger"],
+        "prime_min": 110.0,
+        "prime_max": 500.0,
+        "franchise": 0.0,
+        "documents_requis": ["CIN", "Passeport", "Billet / réservation"],
+    },
+    {
+        "nom": "Voyage Premium",
+        "type_assurance": "voyage",
+        "niveau": "premium",
+        "tarif_jour": 11.0,
+        "description": "Couverture voyage maximale : plafond médical élevé, annulation et retard de vol inclus.",
+        "garanties": ["Frais médicaux 100 000 €", "Rapatriement sanitaire", "Assistance 24/7", "Bagages", "Responsabilité civile à l'étranger", "Annulation de voyage", "Retard de vol"],
+        "prime_min": 170.0,
+        "prime_max": 800.0,
+        "franchise": 0.0,
+        "documents_requis": ["CIN", "Passeport", "Billet / réservation"],
+    },
 ]
 
 DEMO_USERS = [
@@ -138,7 +175,7 @@ async def main():
         print(f"  ✅ Créé : {c_data['nom']}")
 
     # ── Offres ────────────────────────────────────────────────────────────────
-    print("\n📋 Création des offres (4 × 5 compagnies = 20 offres)...")
+    print(f"\n📋 Création des offres ({len(OFFRES_TEMPLATES)} × {len(COMPAGNIES)} compagnies)...")
     codes = list(compagnie_ids.keys())
     for code in codes:
         cid = compagnie_ids[code]
@@ -159,6 +196,8 @@ async def main():
                 prime_annuelle_min=tmpl["prime_min"],
                 prime_annuelle_max=tmpl["prime_max"],
                 franchise=tmpl["franchise"],
+                tarif_jour=tmpl.get("tarif_jour"),
+                niveau=tmpl.get("niveau"),
                 documents_requis=tmpl["documents_requis"],
                 conformite_dda=True,
             )

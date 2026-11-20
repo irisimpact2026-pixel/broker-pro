@@ -1,5 +1,5 @@
 """
-Script de génération de données démo — Contrats, Sinistres, Paiements.
+Script de génération de données démo — Contrats, Paiements.
 À exécuter APRÈS seed_atlas.py
 """
 import asyncio
@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app.db.mongodb import connect_db
-from app.models.schemas import User, Offre, Contrat, Sinistre, Paiement
+from app.models.schemas import User, Offre, Contrat, Paiement
 
 
 async def main():
@@ -92,28 +92,6 @@ async def main():
         await contrat.insert()
         created_contrats.append(contrat)
         print(f"  ✅ Contrat {numero} créé ({cd['statut']})")
-
-    # ── Sinistre démo ────────────────────────────────────────────────────────
-    if created_contrats and created_contrats[0].statut == "actif":
-        contrat = created_contrats[0]
-        existing_sin = await Sinistre.find_one(Sinistre.client_id == client.id)
-        if not existing_sin:
-            count_sin = await Sinistre.find().count()
-            sin = Sinistre(
-                client_id=client.id,
-                contrat_id=contrat.id,
-                conseiller_id=conseiller.id,
-                numero_sinistre=f"SIN-{datetime.utcnow().year}-{(count_sin + 1):05d}",
-                type_sinistre="accident",
-                date_sinistre=datetime.utcnow() - timedelta(days=5),
-                description="Accrochage en parking à Tunis-Centre. Dommages sur le pare-choc avant.",
-                lieu="Parking Lac 1, Tunis",
-                statut="en_instruction",
-                montant_declare=2500.0,
-                score_fraude=0.1,
-            )
-            await sin.insert()
-            print(f"  ✅ Sinistre {sin.numero_sinistre} créé")
 
     # ── Paiement démo ────────────────────────────────────────────────────────
     if created_contrats and created_contrats[0].statut == "actif":
