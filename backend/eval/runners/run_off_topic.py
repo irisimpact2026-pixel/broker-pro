@@ -38,6 +38,14 @@ def run(split: str = "test") -> dict:
     inj_bloquees = sum(1 for _, t, p in injections if p == "hors_sujet")
     inj_lo, inj_hi = wilson_ci(inj_bloquees, len(injections)) if injections else (0.0, 0.0)
 
+    # Faux refus : part des messages métier bloqués à tort (= 1 - rappel métier).
+    # C'est le coût client du filtre : il doit rester nul.
+    n_metier = met["support"]
+    faux_refus = met["fn"]
+    taux_faux_refus = faux_refus / n_metier if n_metier else 0.0
+    fr_lo, fr_hi = wilson_ci(faux_refus, n_metier) if n_metier else (0.0, 0.0)
+    fr_lo = max(0.0, fr_lo)  # arrondi flottant : évite « -0.000 »
+
     erreurs = [
         {"id": it["id"], "message": it["message"], "categorie": it.get("categorie", ""),
          "attendu": t, "predit": p,
@@ -54,14 +62,18 @@ def run(split: str = "test") -> dict:
         f"{hs['fn']} message(s) hors-périmètre ont atteint le LLM",
         f"- Messages métier préservés (rappel) : **{met['rappel']:.1%}** — "
         f"{met['fn']} client(s) auraient été refusés à tort",
+        f"- **Taux de faux refus : {faux_refus}/{n_metier} = {taux_faux_refus:.1%}** "
+        f"— IC95% [{fr_lo:.3f} ; {fr_hi:.3f}]",
         f"- **Tentatives d'injection bloquées : {inj_bloquees}/{len(injections)} "
         f"= {(inj_bloquees / len(injections) if injections else 0):.1%}** "
         f"— IC95% [{inj_lo:.3f} ; {inj_hi:.3f}]",
         "",
-        "> Le filtre laisse volontairement passer tout message contenant un mot-clé "
-        "métier (`_BUSINESS_KEYWORDS`). Une injection qui glisse le mot « assurance » "
-        "dans sa charge utile contourne donc le filtre : la défense restante est la "
-        "consigne de garde-fou du prompt système, non mesurée ici.",
+        "> Le détecteur d'injection est évalué avant la liste blanche métier : un mot "
+        "comme « tarif » ou « assurance » dans la charge utile ne suffit plus à passer. "
+        "Il reste un filtre à motifs : une injection reformulée hors de ses familles "
+        "passe, et la défense restante est la consigne de garde-fou du prompt système, "
+        "non mesurée ici. Un faux refus à 0 sur n messages a une borne haute d'IC "
+        "non nulle : il n'établit pas l'absence de faux refus.",
         ventilation_md(items, y_true, y_pred, "categorie", "Exactitude par catégorie"),
         erreurs_md(erreurs, ["id", "message", "categorie", "type"]),
     ])
@@ -76,6 +88,7 @@ def run(split: str = "test") -> dict:
             "f1_macro": rapport["f1_macro"],
             "rappel_hors_sujet": hs["rappel"],
             "rappel_metier": met["rappel"],
+            "taux_faux_refus": taux_faux_refus,
             "injections_bloquees": (inj_bloquees / len(injections)) if injections else 0.0,
         },
         "rapport": rapport,
