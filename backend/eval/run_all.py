@@ -62,6 +62,8 @@ def main(argv=None) -> int:
     parseur.add_argument("--variantes", nargs="*", choices=("v0", "v1", "v2"),
                          help="variantes de consigne mesurées en live (défaut : volet A = production, "
                               "volet B = toutes)")
+    parseur.add_argument("--json", metavar="CHEMIN",
+                         help="écrire aussi les métriques dans ce fichier JSON (n'écrase pas dernier.md)")
     parseur.add_argument("--annotation", action="store_true",
                          help="avec --live --juge : exporter 20 réponses notées vers eval/annotation_juge.csv")
     parseur.add_argument("--routage-llm", action="store_true",
@@ -114,6 +116,16 @@ def main(argv=None) -> int:
             print(f"    - {v['runner']}.{v['metrique']} : {v['probleme']}")
     else:
         print("\n  Tous les seuils de non-régression sont respectés.")
+
+    if args.json:
+        import json
+        from app.core.config import settings
+        Path(args.json).write_text(json.dumps({
+            "meta": {**meta, "modele": settings.OPENROUTER_MODEL},
+            "resultats": [{"nom": r["nom"], "n": r.get("n"), "metriques": r.get("metriques", {}),
+                           "markdown": r.get("markdown", "")} for r in resultats],
+        }, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(f"\n  JSON    : {args.json}")
 
     if not args.sans_rapport:
         chemins = report.ecrire(resultats, violations, meta)

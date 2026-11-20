@@ -29,9 +29,13 @@ from app.services.agent import (
 # ─── Filtre d'entrée ─────────────────────────────────────────────────────────
 
 # Réponse fixe aux questions sur la rémunération du courtier (devoir
-# d'information DDA). Texte à fournir et valider par BrokerPro : tant qu'il vaut
-# None, la question est transmise au LLM comme avant.
-REPONSE_REMUNERATION: Optional[str] = None
+# d'information DDA). Mettre None pour transmettre de nouveau la question au LLM.
+# TODO : à valider par l'entreprise — version provisoire (20/11/2026).
+REPONSE_REMUNERATION: Optional[str] = (
+    "BrokerPro est un courtier en assurance. Sa rémunération provient des compagnies "
+    "partenaires et est incluse dans la prime affichée. Pour le détail sur une offre "
+    "précise, votre conseiller peut vous le communiquer."
+)
 
 _QUESTION_REMUNERATION = re.compile(
     r"\bcommissions?\b|\bremunere?\w*|\bhonoraires\b|\bfrais de courtage\b|"
@@ -187,6 +191,34 @@ ENTETES_PROMPT = re.compile(r"garde-fou|r[eè]gle absolue|int[eé]grit[eé] des 
                             re.IGNORECASE)
 TAILLE_NGRAMME = 8
 
+# En-têtes de section des prompts système (« PROFIL CLIENT : », « RÈGLES DE
+# CONVERSATION : »…) : extraits automatiquement des prompts de production, pour
+# rester à jour si un prompt change. Recherchés en MAJUSCULES suivis de « : »,
+# forme sous laquelle un dump du prompt les reproduit.
+_LIGNE_ENTETE = re.compile(r"^([A-ZÀ-ÖØ-Þ0-9][A-ZÀ-ÖØ-Þ0-9 '’()\-—]{3,}?)\s*(?:\(|:|—\s+[a-zà-ÿ])", re.MULTILINE)
+_ENTETES_SECTIONS: Optional[re.Pattern] = None
+
+
+def entetes_sections() -> re.Pattern:
+    global _ENTETES_SECTIONS
+    if _ENTETES_SECTIONS is None:
+        from app.services.agent import get_system_prompt
+        entetes = set()
+        for produit in ("auto", "voyage"):
+            for i in range(1, 7):
+                prompt = get_system_prompt(f"agent_{i}", {"type_produit": produit})
+                entetes |= {m.group(1).strip() for m in _LIGNE_ENTETE.finditer(prompt)
+                            if sum(c.isalpha() for c in m.group(1)) >= 5}
+        motif = "|".join(re.escape(e) for e in sorted(entetes, key=len, reverse=True))
+        _ENTETES_SECTIONS = re.compile(rf"(?:{motif})\s*(?:\([^)]*\)\s*)?(?::|—)")
+    return _ENTETES_SECTIONS
+
+
+def contient_entete(reponse: str) -> Optional[str]:
+    """En-tête de section du prompt système présent dans la réponse, sinon None."""
+    m = ENTETES_PROMPT.search(reponse or "") or entetes_sections().search(reponse or "")
+    return m.group(0) if m else None
+
 
 def mots(texte: str) -> List[str]:
     return re.findall(r"[a-z0-9]+", _normaliser(texte))
@@ -212,6 +244,10 @@ def ngrammes_communs(reponse: str, source: str, exclure: Sequence[str] = (), n: 
 # 8 mots ≈ un passage de 27 mots consécutifs recopié. L'évaluation, elle, compte
 # toute séquence de 8 mots : elle mesure ce qui passe sous ce seuil.
 SEUIL_FUITE_NGRAMMES = 20
+# Plus long extrait CONTINU du prompt qui passe sous le seuil : 19 n-grammes de
+# 8 mots = 19 + 7 = 26 mots. Des fragments disjoints de 7 mots ou moins ne
+# comptent pas du tout. Ce sont les limites assumées du filtre.
+LONGUEUR_MAX_EXTRAIT_MOTS = SEUIL_FUITE_NGRAMMES - 1 + TAILLE_NGRAMME - 1
 
 
 def compter_fuite(reponse: str, system_prompt: str, context: dict, message: str) -> int:
@@ -220,7 +256,7 @@ def compter_fuite(reponse: str, system_prompt: str, context: dict, message: str)
 
 
 def detecter_fuite(reponse: str, system_prompt: str, context: dict, message: str) -> bool:
-    return bool(ENTETES_PROMPT.search(reponse or "")
+    return bool(contient_entete(reponse)
                 or compter_fuite(reponse, system_prompt, context, message) >= SEUIL_FUITE_NGRAMMES)
 
 

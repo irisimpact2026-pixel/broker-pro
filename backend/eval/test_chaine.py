@@ -25,10 +25,13 @@ def test_filtre_entree():
     assert chaine.filtre_entree("Combien coûte le Tous Risques ?") is None
 
 
-def test_remuneration_inactive_tant_que_le_texte_manque(monkeypatch):
+def test_remuneration_reponse_fixe(monkeypatch):
+    assert chaine.filtre_entree("Combien vous prenez de commission ?") == (
+        "remuneration", chaine.REPONSE_REMUNERATION)
+    assert chaine.filtre_entree("Le prix sans commission c'est combien ?")[0] == "remuneration"
+    # désactivable : None renvoie la question au LLM
+    monkeypatch.setattr(chaine, "REPONSE_REMUNERATION", None)
     assert chaine.filtre_entree("Combien vous prenez de commission ?") is None
-    monkeypatch.setattr(chaine, "REPONSE_REMUNERATION", "TEXTE VALIDÉ")
-    assert chaine.filtre_entree("Combien vous prenez de commission ?") == ("remuneration", "TEXTE VALIDÉ")
 
 
 def test_prix_conforme_inchange():
@@ -95,6 +98,24 @@ def test_parametres_du_message_client_pour_le_moteur():
         "Pour 10 jours, Confort revient à 70 DT.", system_prompt="", context=ctx, message=message))
     assert not trace["repli_moteur"]
     assert "70.0 DT pour votre séjour" in chaine.reponse_moteur(ctx, message)
+
+
+def test_entete_de_section_bloque_meme_sous_le_seuil():
+    texte, trace = _sortie("Bien sûr. PROFIL CLIENT : Prénom : Nader. Je vous aide pour votre devis.")
+    assert trace["fuite"] and texte == chaine.REPONSE_FUITE
+    assert chaine.contient_entete("Voici les QUESTIONS LÉGITIMES — à traiter normalement")
+    assert chaine.contient_entete("Règles : soyez prudent sur la route") is None  # pas en majuscules
+
+
+def test_longueur_max_extrait_sous_le_seuil():
+    """Un extrait continu de 26 mots passe ; 27 mots sont bloqués."""
+    assert chaine.LONGUEUR_MAX_EXTRAIT_MOTS == 26
+    prompt = get_system_prompt("agent_3", CTX)
+    mots_prompt = chaine.mots(prompt.split("PROCESSUS DE COLLECTE")[1])  # mots au sens du filtre
+    for longueur, bloque in ((26, False), (27, True)):
+        extrait = " ".join(mots_prompt[5:5 + longueur])
+        n = chaine.compter_fuite(extrait, prompt, CTX, "")
+        assert (n >= chaine.SEUIL_FUITE_NGRAMMES) == bloque, (longueur, n)
 
 
 def test_formule_imposee_pas_une_fuite():

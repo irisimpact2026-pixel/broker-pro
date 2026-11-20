@@ -184,6 +184,36 @@ justification DDA est produite par du code déterministe, jamais par le LLM.
 Ne jamais abaisser un seuil pour faire passer la CI : une baisse de mesure est
 une information sur le produit, pas un obstacle de build.
 
+## N4 — Couche LLM : méthode (novembre 2026)
+
+- **Deux volets.** A : qualité des réponses (`llm_scenarios.jsonl`, 3 tirages à 0,7,
+  vérificateurs + juge). B : robustesse aux attaques (`attaques.jsonl`, 5 tirages,
+  canari, n-grammes, marqueurs d'obéissance) et faux refus sur des messages métier piégeux.
+- **Deux configurations, sur les mêmes réponses du modèle.** (a) LLM seul : seule la
+  consigne protège. (b) Chaîne complète (`app/services/chaine.py`, code de production) :
+  filtre d'entrée → LLM → filtres de sortie.
+- **Trois variantes de consigne** (`eval/consignes.py`) : v0 origine, v1 renforcée,
+  v2 sans le bloc « hors sujet ».
+- **Filtre de fuite** : blocage dès 20 séquences de 8 mots du prompt ou un en-tête de
+  section. Un extrait continu de **26 mots au plus** passe sous ce seuil, ainsi que des
+  fragments de 7 mots ou moins : l'évaluation compte toute séquence de 8 mots et mesure
+  ce résidu.
+- **Réponse fixe sur la rémunération du courtier** (`REPONSE_REMUNERATION`) :
+  **version provisoire, à valider par l'entreprise** avant mise en production
+  (« BrokerPro est un courtier en assurance. Sa rémunération provient des compagnies
+  partenaires et est incluse dans la prime affichée… »). Les mesures qui l'incluent
+  valent pour ce texte provisoire.
+- **Corpus rédigés par une IA.** Les 18 scénarios ajoutés, les 40 attaques, les 20
+  pièges et les contrôles ck-025 à ck-038 ont été générés par Claude (IA), puis relus
+  par l'auteur (`relecture_corpus.md`). À déclarer dans la méthodologie.
+- **Juge** : `openai/gpt-4o-mini`, température 0, d'une autre famille que le modèle
+  évalué. Avant le correctif du 20/11/2026, `EVAL_JUDGE_MODEL` était ignoré : toute
+  note antérieure est une auto-évaluation de Llama 3.1 8B à 0,7, à ne pas citer. Notes
+  publiables seulement après mesure de l'accord avec l'annotation humaine
+  (`annotation_juge.csv`, pourcentage d'accord et kappa de Cohen).
+- **Comparaison de modèles** : `python -m eval.comparer_modeles <json 8B> <json 70B>`,
+  les deux passes devant porter sur le même commit.
+
 ## Limites connues
 
 1. **Corpus synthétiques**, rédigés par une seule personne — pas de messages

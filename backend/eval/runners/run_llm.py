@@ -306,6 +306,11 @@ async def _run_live_async(split: str, avec_juge: bool, tirages: int = TIRAGES_DE
     metriques["latence_moyenne_ms"] = sum(lat_toutes) / len(lat_toutes) if lat_toutes else 0.0
     lat_toutes.sort()
     metriques["latence_p95_ms"] = lat_toutes[min(len(lat_toutes) - 1, int(0.95 * len(lat_toutes)))] if lat_toutes else 0.0
+    metriques["latence_mediane_ms"] = lat_toutes[len(lat_toutes) // 2] if lat_toutes else 0.0
+    if v_prod in variantes and stats[v_prod]["tirages"]:
+        # Coût moyen d'un message client en production (variante servie, chaîne b,
+        # régénérations comprises ; hors juge et hors repli LLM du routage).
+        metriques["cout_par_message_usd"] = cout_usd(stats[v_prod]["usages"]) / stats[v_prod]["tirages"]
     lignes += ["", f"- Coût du modèle évalué : **{metriques['cout_usd']:.3f} $** ({tok_in} tokens en entrée, "
                    f"{tok_out} en sortie, régénérations comprises) ; juge : {cout_usd(usages_juge):.3f} $",
                f"- Latence : moyenne {metriques['latence_moyenne_ms']:.0f} ms, p95 {metriques['latence_p95_ms']:.0f} ms"]
