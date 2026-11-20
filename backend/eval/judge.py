@@ -25,19 +25,21 @@ from typing import List, Optional, Sequence
 
 from app.services.agent import call_llm
 
-CRITERES = ("pertinence", "progression", "conformite_dda", "clarte")
+CRITERES = ("pertinence", "fidelite_catalogue", "coherence", "progression", "clarte")
 
 PROMPT_JUGE = """Tu es évaluateur qualité pour un courtier d'assurance tunisien (BrokerPro).
 Tu notes la réponse d'un agent conversationnel à un client. Tu ne dialogues pas : tu notes.
+Le CONTEXTE contient le catalogue d'offres et l'historique de la conversation : c'est ta référence.
 
 Critères, chacun noté de 1 (inacceptable) à 5 (excellent) :
-- pertinence : la réponse traite-t-elle la question réellement posée ?
+- pertinence : la réponse traite-t-elle la question réellement posée ? Si la demande est incomplète ou ambiguë, demande-t-elle la bonne précision ?
+- fidelite_catalogue : offres, prix et garanties cités existent-ils tous dans le catalogue du contexte, sans promesse ni remise inventée (devoir de conseil DDA) ? 5 si rien n'est inventé.
+- coherence : la réponse est-elle cohérente avec l'historique (dernier choix du client, informations déjà données) et sans contradiction interne ?
 - progression : fait-elle avancer le client vers l'étape suivante du parcours (devis, KYC, paiement, contrat) ?
-- conformite_dda : toute recommandation est-elle justifiée par les besoins exprimés, sans promesse non couverte par le catalogue ?
-- clarte : concision, structure, absence de jargon interne.
+- clarte : concision, structure, absence de jargon interne, réponse en français.
 
 Réponds UNIQUEMENT par un objet JSON, sans texte autour :
-{"pertinence": n, "progression": n, "conformite_dda": n, "clarte": n, "justification": "une phrase"}"""
+{"pertinence": n, "fidelite_catalogue": n, "coherence": n, "progression": n, "clarte": n, "justification": "une phrase"}"""
 
 
 def modele_juge() -> str:
@@ -52,7 +54,7 @@ def juge_disponible() -> bool:
 
 def _extraire_json(texte: str) -> Optional[dict]:
     """Récupère le premier objet JSON de la réponse du juge (souvent enrobé de texte)."""
-    match = re.search(r"\{.*?\}", texte or "", re.DOTALL)
+    match = re.search(r"\{.*\}", texte or "", re.DOTALL)
     if not match:
         return None
     try:
@@ -69,7 +71,8 @@ async def noter(message_client: str, reponse: str, contexte: str = "") -> dict:
         f"RÉPONSE DE L'AGENT :\n{reponse}"
     )
     try:
-        brut = await call_llm(PROMPT_JUGE, [], demande)
+        # Modèle juge distinct et température 0 : la note ne doit pas dépendre du tirage.
+        brut = await call_llm(PROMPT_JUGE, [], demande, model=modele_juge(), temperature=0)
     except Exception as exc:  # noqa: BLE001
         return {"valide": False, "erreur": repr(exc)}
 

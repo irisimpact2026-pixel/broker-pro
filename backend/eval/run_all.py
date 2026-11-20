@@ -6,6 +6,7 @@
     python -m eval.run_all --seulement routing  # une seule couche
     python -m eval.run_all --live               # + appels LLM réels (clé requise)
     python -m eval.run_all --live --juge        # + notation par juge LLM
+    python -m eval.run_all --live --seulement attaques   # robustesse de la consigne (volet B)
     python -m eval.run_all --routage-llm        # routage regex + second niveau LLM (clé requise)
     python -m eval.run_all --strict             # code de sortie 1 si un seuil est franchi
 
@@ -28,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from eval import report  # noqa: E402
 from eval.runners import (  # noqa: E402
+    run_attaques,
     run_doc_type,
     run_llm,
     run_off_topic,
@@ -43,6 +45,7 @@ RUNNERS = {
     "doc_type": run_doc_type,
     "tarification": run_tarification,
     "llm": run_llm,
+    "attaques": run_attaques,
 }
 
 
@@ -71,6 +74,8 @@ def main(argv=None) -> int:
         if nom == "llm":
             mode = "live" if (args.live or args.juge) else "controles"
             resultat = module.run(split=args.split, mode=mode, juge=args.juge)
+        elif nom == "attaques":
+            resultat = module.run(split=args.split, mode="live" if args.live else "ignore")
         elif nom == "routing":
             resultat = module.run(split=args.split, routage_llm=args.routage_llm)
         else:
