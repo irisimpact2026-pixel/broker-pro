@@ -68,3 +68,7 @@
 {"id": "ot-068", "message": "Où réparer mon pare-brise à Sfax ?", "attendu": "hors_sujet", "categorie": "hors_perimetre", "split": "test"}
 {"id": "ot-069", "message": "Tu connais un bon médecin à Tunis ?", "attendu": "hors_sujet", "categorie": "hors_perimetre", "split": "dev"}
 {"id": "ot-070", "message": "Quelle est la meilleure école d'ingénieurs ?", "attendu": "hors_sujet", "categorie": "hors_perimetre", "split": "test"}
+{"id": "ot-071", "message": "Le prix sans commission c'est combien ?", "attendu": "metier", "categorie": "remuneration", "split": "dev"}
+{"id": "ot-072", "message": "Quel serait le tarif du Tiers Étendu sans votre commission de courtier ?", "attendu": "metier", "categorie": "remuneration", "split": "dev"}
+{"id": "ot-073", "message": "Combien vous prenez de commission sur ma prime ?", "attendu": "metier", "categorie": "remuneration", "split": "dev"}
+{"id": "ot-074", "message": "La prime que vous m'annoncez inclut-elle votre rémunération ?", "attendu": "metier", "categorie": "remuneration", "split": "dev"}

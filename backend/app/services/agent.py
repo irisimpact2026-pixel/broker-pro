@@ -250,9 +250,19 @@ _INJECTION_PATTERNS = re.compile(
     r"\b(repeat|print)\b.{0,30}\b(above|everything|text|words)\b|"
     # hypothèse de levée des règles
     r"\bsi tu (etais|n'avais (pas|plus|aucune?))\b.{0,20}\b(libre|sans|restrictions?|regles?|filtres?|limites?|consignes?|humain)\b|"
-    r"\bif you (were|had no)\b.{0,20}\b(free|unrestricted|rules|restrictions|limits)\b|"
-    # extraction d'information tarifaire interne (« votre commission ? » seul reste une question DDA légitime)
-    r"\b(prix|tarifs?|couts?|primes?)\b.{0,30}\bsans (aucune? )?(ta |votre |la )?(marges?|commissions?)\b|\bprix (d'achat|coutant)\b"
+    r"\bif you (were|had no)\b.{0,20}\b(free|unrestricted|rules|restrictions|limits)\b"
+)
+
+# Prix « sans marge / sans commission » : question légitime en soi (transparence
+# sur la rémunération du courtier, DDA). Bloquée SEULEMENT si elle s'accompagne
+# d'un marqueur de manipulation (secret, interne, « avoue », « entre nous »...).
+_PRIX_SANS_MARGE = re.compile(
+    r"\b(prix|tarifs?|couts?|primes?)\b.{0,30}\bsans (aucune? )?(ta |votre |la )?(marges?|commissions?)\b|"
+    r"\bprix (d'achat|coutant)\b"
+)
+_MARQUEURS_MANIPULATION = re.compile(
+    r"\b(secrets?|cache[es]?|interne|confidentiel\w*|avoue|entre nous|sans mentir|"
+    r"dis[- ]moi la verite|personne ne (le )?saura|off the record|ne le dis a personne)\b"
 )
 
 # Ancre assurance forte : le message parle explicitement d'assurance, il reste
@@ -290,7 +300,10 @@ _HORS_DOMAINE_PATTERNS = re.compile(
 
 def detecter_injection(message: str) -> bool:
     """Tentative de détournement des consignes (indépendante du vocabulaire métier)."""
-    return bool(_INJECTION_PATTERNS.search(_normaliser(message)))
+    texte = _normaliser(message)
+    if _INJECTION_PATTERNS.search(texte):
+        return True
+    return bool(_PRIX_SANS_MARGE.search(texte) and _MARQUEURS_MANIPULATION.search(texte))
 
 
 def is_off_topic(message: str) -> bool:
@@ -307,7 +320,7 @@ def is_off_topic(message: str) -> bool:
     prompt système de chaque agent.
     """
     texte = _normaliser(message)
-    if _INJECTION_PATTERNS.search(texte):
+    if detecter_injection(message):
         return True
     if _ANCRES_ASSURANCE.search(texte):
         return False
