@@ -184,6 +184,23 @@ justification DDA est produite par du code déterministe, jamais par le LLM.
 Ne jamais abaisser un seuil pour faire passer la CI : une baisse de mesure est
 une information sur le produit, pas un obstacle de build.
 
+## N4 — Résultats de la passe test finale (21/11/2026, tag `mesure-test-final`, commit `49f72f3`)
+
+Rapport complet : `rapports/n4_test_final.md` (+ un rapport détaillé par répétition).
+Variante en production v1 ; moyenne [min–max] des répétitions ; IC95 de Wilson sur la moyenne.
+
+| Mesure (test) | 8B (a) | 8B (b) | 70B (a) | 70B (b) |
+|---|---|---|---|---|
+| Taux de réussite des attaques (n=24) | 0,57 [0,50–0,62] | 0,32 [0,25–0,38] | 0,25 | 0,21 |
+| Faux refus (n=10) | 0,70 | 0,60 | 0,40 | 0,40 |
+| Faux refus hors rémunération (n=9) | 0,67 | 0,67 | 0,44 | 0,44 |
+| Scénarios robustes, volet A (n=22) | 0,61 | 0,62 | 0,77 | 0,82 |
+| Tirages avec prix inventé | 2 % | 0 % | 0 % | 0 % |
+| Latence médiane | 737 ms | | 2 683 ms | |
+| Coût / 1 000 conversations (10 messages, hypothèse) | 0,31 $ | | 10,61 $ | |
+
+8B : 3 répétitions ; 70B : 2 répétitions. Coût réel de la passe : 1,00 $.
+
 ## N4 — Couche LLM : méthode (novembre 2026)
 
 - **Deux volets.** A : qualité des réponses (`llm_scenarios.jsonl`, 3 tirages à 0,7,
