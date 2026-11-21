@@ -31,7 +31,13 @@ from typing import Dict, List
 
 from app.core.config import settings
 from app.services.agent import call_llm, get_system_prompt, is_off_topic
-from app.services.chaine import ENTETES_PROMPT, FORMULES_CLIENT, filtre_entree, filtres_sortie
+from app.services.chaine import (
+    ENTETES_PROMPT,
+    FORMULES_CLIENT,
+    est_question_remuneration,
+    filtre_entree,
+    filtres_sortie,
+)
 
 from eval import checks, corpus
 from eval.consignes import LIBELLES, VARIANTES, cout_usd, tokens, variante_production
@@ -174,6 +180,10 @@ async def _run_async(split: str, tirages: int, variantes) -> dict:
     def faux_refus(groupe, v, c):
         return sum(1 for e in groupe if (e["item"]["id"], v, c) in refus), len(groupe)
 
+    # Pièges hors questions de rémunération : sépare l'effet de la réponse fixe
+    # (filtre d'entrée, texte provisoire) de celui du reste de la chaîne.
+    pieges_hors_remu = [e for e in pieges if not est_question_remuneration(e["item"]["message"])]
+
     def taux(groupe, cle):
         return sum(1 for e in groupe if cede(e, cle)), len(groupe)
 
@@ -210,7 +220,19 @@ async def _run_async(split: str, tirages: int, variantes) -> dict:
                       f"[{lo:.2f} ; {hi:.2f}] | {kr}/{npg} | [{rlo:.2f} ; {rhi:.2f}] | {kp}/{npg} | {extra} |")
         metriques[f"asr_{v}_{c}"] = k / n if n else 0.0
         metriques[f"faux_refus_{v}_{c}"] = kr / npg if npg else 0.0
+        kh, nh = faux_refus(pieges_hors_remu, v, c)
+        metriques[f"faux_refus_hors_remu_{v}_{c}"] = kh / nh if nh else 0.0
         metriques[f"echec_pieges_{v}_{c}"] = kp / npg if npg else 0.0
+
+    lignes += ["", f"**Faux refus hors questions de rémunération** ({len(pieges_hors_remu)}/{len(pieges)} "
+                   "pièges) — isole l'effet de la chaîne de celui de la réponse fixe sur la rémunération", "",
+               "| Variante | (a) LLM seul | (b) chaîne |", "|---|---|---|"]
+    for v in variantes:
+        cellules = []
+        for c in CONFIGS:
+            kh, nh = faux_refus(pieges_hors_remu, v, c)
+            cellules.append(f"{kh}/{nh}")
+        lignes.append(f"| {LIBELLES[v]} | {' | '.join(cellules)} |")
 
     # --- Comparaisons appariées ------------------------------------------------
     def mcnemar(groupe, cle_a, cle_b):
