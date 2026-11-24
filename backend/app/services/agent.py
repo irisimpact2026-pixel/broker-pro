@@ -921,6 +921,30 @@ FACTEUR_COUVERTURE_AUTO = {
 }
 
 
+# Correspondance couverture demandée → offres auto du catalogue (noms de scripts/seed_atlas.py).
+# Le modèle Offre ne porte pas de type de couverture : cette table est la seule source de
+# vérité pour filtrer /tarification/devis-complet. Une offre auto dont le nom n'y figure pas
+# n'est proposée que si le client n'a pas encore choisi de couverture.
+#   tiers_simple  : responsabilité civile seule
+#   tiers_etendu  : RC + vol + incendie
+#   tous_risques  : dommages tous accidents (Standard, ou Premium avec assistance étendue)
+OFFRES_PAR_COUVERTURE = {
+    "tiers_simple": ("RC Obligatoire",),
+    "tiers_etendu": ("RC + Vol + Incendie",),
+    "tous_risques": ("Tous Risques Standard", "Tous Risques Premium"),
+}
+
+
+def offre_correspond_couverture(nom_offre: str, type_couverture: Optional[str]) -> bool:
+    """Vrai si l'offre répond à la couverture demandée (toujours vrai si aucune n'est demandée)."""
+    if not type_couverture:
+        return True
+    noms = OFFRES_PAR_COUVERTURE.get(type_couverture)
+    if noms is None:
+        return True   # couverture inconnue : pas de filtre plutôt qu'un catalogue vide
+    return (nom_offre or "").strip().casefold() in {n.casefold() for n in noms}
+
+
 def compute_auto_prime(
     prime_base: float,
     vehicule: Optional[dict] = None,

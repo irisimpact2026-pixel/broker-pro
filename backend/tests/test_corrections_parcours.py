@@ -137,3 +137,33 @@ async def test_devis_voyage_reprend_la_duree_collectee_par_le_chat(client):
     })
     assert resp.status_code == 201
     assert resp.json()["prime_annuelle"] == affichee
+
+
+# ─── Bug 2 : offres proposées sans rapport avec la couverture demandée ───────
+
+COUVERTURES = {
+    "tiers_simple": {"RC Obligatoire"},
+    "tiers_etendu": {"RC + Vol + Incendie"},
+    "tous_risques": {"Tous Risques Standard", "Tous Risques Premium"},
+}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("couverture", sorted(COUVERTURES))
+async def test_devis_complet_ne_propose_que_les_offres_de_la_couverture_demandee(client, couverture):
+    token, _ = await _nouveau_client(client)
+    # Une offre par formule, très bien notée (beaucoup de garanties, prime basse) : sans
+    # filtre, les offres des autres couvertures occupent les premières places.
+    offres = [await _offre_auto(nom=nom, prime_min=100.0, nb_garanties=30)
+              for noms in COUVERTURES.values() for nom in sorted(noms)]
+    try:
+        dossier = {**DOSSIER_AUTO, "souscription": {"type_couverture": couverture}}
+        resp = await client.post(f"{API}/tarification/devis-complet", json=dossier, headers=_h(token))
+        assert resp.status_code == 200
+        proposees = resp.json()["offres"]
+        assert proposees
+        assert {o["nom"] for o in proposees} <= COUVERTURES[couverture]
+    finally:
+        for o in offres:
+            o.is_active = False
+            await o.save()

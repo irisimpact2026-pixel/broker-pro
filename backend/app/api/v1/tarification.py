@@ -12,7 +12,8 @@ from app.models.schemas import (
 from app.core.dependencies import get_current_user
 from app.services.agent import (
     validate_vehicule_data,
-    compute_voyage_prime, compute_auto_prime, resolve_nb_jours, niveau_from_offre,
+    compute_voyage_prime, compute_auto_prime, offre_correspond_couverture,
+    resolve_nb_jours, niveau_from_offre,
     NIVEAU_TARIF_JOUR, NIVEAU_PLAFOND, ZONE_FACTEUR_VOYAGE,
 )
 
@@ -165,6 +166,9 @@ async def devis_complet(
     type_couverture = s.type_couverture or "tiers_simple"
 
     offres_docs = await Offre.find(Offre.is_active == True, Offre.type_assurance == "auto").to_list()
+    # Seules les offres qui répondent à la couverture demandée sont proposées
+    # (table OFFRES_PAR_COUVERTURE) ; sans couverture choisie, tout le catalogue auto.
+    offres_docs = [o for o in offres_docs if offre_correspond_couverture(o.nom, s.type_couverture)]
     result = []
 
     for offre in offres_docs:
