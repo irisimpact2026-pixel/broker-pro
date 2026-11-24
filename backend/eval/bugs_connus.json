@@ -1,0 +1,131 @@
+{
+  "_lisezmoi": "Registre des bugs relevés par l'évaluation N6 (parcours client) et par la lecture du code. Lu par eval/runners/run_parcours.py, qui affiche séparément les bugs ouverts, corrigés et les comportements voulus. statut : ouvert | corrigé | comportement voulu ; source : parcours | lecture du code ; commit : correction (null si aucune).",
+  "bugs": [
+    {
+      "id": "B01",
+      "description": "Le devis auto reprenait prime_annuelle_min au lieu de la prime calculée par le moteur (facteurs de risque) : le client payait un autre montant que celui affiché (350 DT contre 441 / 490 DT).",
+      "source": "parcours",
+      "statut": "corrigé",
+      "commit": "cd4f0f3"
+    },
+    {
+      "id": "B02",
+      "description": "Le devis voyage était calculé sur 15 jours par défaut quand la date de retour manquait, même si la durée collectée était connue (60 DT contre 40 DT pour 10 jours).",
+      "source": "parcours",
+      "statut": "corrigé",
+      "commit": "cd4f0f3"
+    },
+    {
+      "id": "B03",
+      "description": "DevisCreate n'avait pas de champ nb_jours : un voyage connu par sa seule durée ne pouvait pas être mis en devis sur cette durée.",
+      "source": "lecture du code",
+      "statut": "corrigé",
+      "commit": "cd4f0f3"
+    },
+    {
+      "id": "B04",
+      "description": "/tarification/devis-complet ne filtrait pas les offres selon la couverture demandée : 5 × « RC Obligatoire » proposées à un client qui voulait du tous risques.",
+      "source": "parcours",
+      "statut": "corrigé",
+      "commit": "16c0743"
+    },
+    {
+      "id": "B05",
+      "description": "/tarification/devis-complet tronquait à 5 offres par score : en tous risques, 5 × « Tous Risques Premium » masquaient « Tous Risques Standard », pourtant demandée par le client.",
+      "source": "parcours",
+      "statut": "corrigé",
+      "commit": "4ee54e2"
+    },
+    {
+      "id": "B06",
+      "description": "L'upload écrivait le numéro de CIN lu par l'OCR dans le profil avant toute validation humaine.",
+      "source": "parcours",
+      "statut": "corrigé",
+      "commit": "b268f7b"
+    },
+    {
+      "id": "B07",
+      "description": "signer-conseiller activait un contrat sans vérifier le KYC du client.",
+      "source": "lecture du code",
+      "statut": "corrigé",
+      "commit": "08ef6e1"
+    },
+    {
+      "id": "B08",
+      "description": "POST /contrats/devis n'exige pas de KYC vérifié. Voulu : le devis intervient à l'étape 5, le KYC à l'étape 6 ; l'activation du contrat (signer-conseiller) est bloquée sans KYC (B07).",
+      "source": "lecture du code",
+      "statut": "comportement voulu",
+      "commit": null
+    },
+    {
+      "id": "B09",
+      "description": "Une correction explicite d'une donnée auto déjà collectée (« c'est une Clio 2019, pas 2018 ») était ignorée : la collecte auto ne remplissait que les champs vides.",
+      "source": "parcours",
+      "statut": "corrigé",
+      "commit": "26d670c"
+    },
+    {
+      "id": "B10",
+      "description": "signer-conseiller créait une échéance « en attente » du montant de la prime même quand celle-ci était déjà payée : le client voyait deux échéances.",
+      "source": "parcours",
+      "statut": "corrigé",
+      "commit": "95d8e92"
+    },
+    {
+      "id": "B11",
+      "description": "pytesseract absent de requirements.txt alors que ocr_service.py en dépend : sur une installation neuve, toute pièce donnait _ocr_error.",
+      "source": "lecture du code",
+      "statut": "corrigé",
+      "commit": "a619e94"
+    },
+    {
+      "id": "B12",
+      "description": "TESSERACT_CMD, recommandé par le message d'erreur de l'OCR, n'était pas déclaré dans Settings (extra=ignore) : réglage silencieusement sans effet.",
+      "source": "lecture du code",
+      "statut": "corrigé",
+      "commit": "a619e94"
+    },
+    {
+      "id": "B13",
+      "description": "Suite pytest en échec (« attached to a different loop ») : client Motor sur la boucle de session, tests sur leur propre boucle ; fixture admin sans rôle admin ; quota de login épuisé. Constaté en lançant pytest.",
+      "source": "lecture du code",
+      "statut": "corrigé",
+      "commit": "984c79d"
+    },
+    {
+      "id": "B14",
+      "description": "tests/test_chat.py patchait app.services.agent.call_llm alors que chat.py importe call_llm par son nom : 3 tests appelaient le vrai LLM dès qu'une clé était présente.",
+      "source": "lecture du code",
+      "statut": "corrigé",
+      "commit": "e7e6f63"
+    },
+    {
+      "id": "B15",
+      "description": "relancer-ocr relisait le fichier relativement au répertoire courant et non sous UPLOAD_DIR.",
+      "source": "lecture du code",
+      "statut": "corrigé",
+      "commit": "94f5e17"
+    },
+    {
+      "id": "B16",
+      "description": "README.md annonçait Veriff, EasyOCR et Gemini Vision, absents du code (KYC réel : OCR local Tesseract + validation conseiller).",
+      "source": "lecture du code",
+      "statut": "corrigé",
+      "commit": "ddecfad"
+    },
+    {
+      "id": "B17",
+      "description": "Le frontend (Step6Devis.jsx) n'envoie aucun champ voyage à POST /contrats/devis. Atténué depuis cd4f0f3 : le serveur complète avec le dossier collecté par le chat ; sans conversation, le devis retombe sur zone europe, 1 voyageur, 15 jours.",
+      "source": "lecture du code",
+      "statut": "ouvert",
+      "commit": null
+    },
+    {
+      "id": "B18",
+      "description": "easyocr==1.7.1 figure dans requirements.txt mais n'est importé nulle part (dépendance lourde : torch) ; de même OPENROUTER_VISION_MODEL n'est utilisé que par /health.",
+      "source": "lecture du code",
+      "statut": "ouvert",
+      "commit": null
+    }
+  ]
+}

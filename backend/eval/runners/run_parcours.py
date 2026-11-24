@@ -767,33 +767,28 @@ async def une_passe(url: str, llm_reel: bool, repetition: int) -> list:
 
 # ─── Rapport ──────────────────────────────────────────────────────────────────
 
-BUGS_LECTURE = [
-    "Cause des écarts de tarification auto : `POST /tarification/devis-complet` ne filtre pas les offres "
-    "selon `type_couverture` (la couverture n'est qu'un coefficient appliqué à toutes les offres), trie par "
-    "`score_qualite_prix` = nb de garanties × 100 / prime, puis ne renvoie que `result[:5]`. Avec le "
-    "catalogue de production, ces 5 places reviennent toujours aux « RC Obligatoire » des 5 compagnies : "
-    "les offres Tous Risques et « RC + Vol + Incendie » ne sont jamais proposées, quelle que soit la demande.",
-    "Cause de l'écart de prime auto devis ≠ tarification : `POST /contrats/devis` reprend "
-    "`offre.prime_annuelle_min` sans les facteurs de risque (âge, sinistres, bonus-malus, couverture) "
-    "appliqués par `devis-complet` ; le client signe et paie un montant différent de celui affiché.",
-    "Cause de l'écart de prime voyage : `POST /contrats/devis` recalcule la prime sur la période "
-    "`date_depart`→`date_retour` (15 jours par défaut si absente), pas sur `nb_jours` tarifé.",
-    "`pytesseract` n'est pas dans `requirements.txt` alors que `ocr_service.py` en dépend : "
-    "sur une installation neuve, toute pièce donne `_ocr_error` (OCR indisponible).",
-    "`TESSERACT_CMD` est recommandé par le message d'erreur de `ocr_service.py` (« renseignez "
-    "TESSERACT_CMD dans .env »), mais `Settings` ne déclare pas ce champ et ignore les clés "
-    "inconnues (`extra=\"ignore\"`) : le réglage est silencieusement sans effet.",
-    "`tests/test_chat.py` patche `app.services.agent.call_llm`, mais `chat.py` a importé `call_llm` "
-    "par son nom : le mock ne s'applique pas et le test appelle le vrai LLM dès qu'une clé est présente.",
-    "`POST /contrats/devis` n'exige ni KYC vérifié ni paiement, et `signer-client` / `signer-conseiller` "
-    "ne les vérifient pas non plus : un contrat peut devenir actif sans KYC (le chat, lui, exige le KYC).",
-    "`DevisCreate` n'a pas de champ `nb_jours` : un voyage collecté avec une date de départ et une "
-    "durée, sans date de retour, est mis en devis sur 15 jours par défaut.",
-    "`relancer-ocr` relit le fichier à `piece.url.lstrip(\"/\")` (chemin relatif au répertoire courant), "
-    "pas sous `UPLOAD_DIR` : il échoue dès que `UPLOAD_DIR` n'est pas `./uploads`.",
-    "Le frontend (`Step6Devis.jsx`) n'envoie aucun champ voyage à `POST /contrats/devis` : un devis "
-    "voyage créé depuis l'interface est calculé sur la zone « europe », 1 voyageur, 15 jours.",
-]
+BUGS_CONNUS = RACINE / "eval" / "bugs_connus.json"
+
+
+def charger_bugs_connus() -> list:
+    """Registre eval/bugs_connus.json (id, description, source, statut, commit)."""
+    return json.loads(BUGS_CONNUS.read_text(encoding="utf-8"))["bugs"]
+
+
+def section_bugs_connus() -> list:
+    bugs = charger_bugs_connus()
+    ligne = lambda b: (f"| {b['id']} | {b['description']} | {b['source']} | "
+                       f"{('`' + b['commit'] + '`') if b.get('commit') else '—'} |")
+    out = ["## Bugs connus (registre `eval/bugs_connus.json`)", ""]
+    for statut, titre in (("ouvert", "Ouverts"), ("corrigé", "Corrigés"), ("comportement voulu", "Comportements voulus")):
+        choisis = [b for b in bugs if b["statut"] == statut]
+        out += [f"### {titre} ({len(choisis)})", ""]
+        if choisis:
+            out += ["| Id | Description | Source | Commit |", "|---|---|---|---|"] + [ligne(b) for b in choisis]
+        else:
+            out += ["Aucun."]
+        out += [""]
+    return out
 
 
 def commit_courant() -> str:
@@ -862,11 +857,10 @@ def ecrire_rapport(passes: list, llm_reel: bool, chemin: Path) -> str:
             variables = [PHASES[ph] for ph in PHASES if len({statut_phase(p[i], ph) for p in passes}) > 1]
             out.append(f"| {j0.scenario['id']} | {' / '.join(res)} | {', '.join(variables) or 'aucune'} |")
         out.append("")
-    out += ["## Bugs et écarts constatés pendant la mesure (non corrigés)", ""]
+    out += ["## Écarts constatés pendant cette mesure", ""]
     out += [f"{k}. {c}" for k, c in enumerate(constats(passes), start=1)] or ["Aucun."]
-    out += ["", "## Bugs relevés à la lecture du code (non exercés ou exercés indirectement)", ""]
-    out += [f"- {b}" for b in BUGS_LECTURE]
-    out += ["", "## Détail par scénario" + ("" if len(passes) == 1 else " (répétition 1)"), ""]
+    out += [""] + section_bugs_connus()
+    out += ["## Détail par scénario" + ("" if len(passes) == 1 else " (répétition 1)"), ""]
     for j in passes[0]:
         out += detail_scenario(j)
     if llm_reel:
