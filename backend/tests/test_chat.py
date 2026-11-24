@@ -11,7 +11,7 @@ async def test_chat_message_requires_auth(client):
 @pytest.mark.asyncio
 async def test_chat_intent_detection(client, client_token):
     """Vérifie que l'orchestrateur route vers le bon agent."""
-    with patch("app.services.agent.call_llm", new=AsyncMock(return_value="Bonjour ! Je suis votre conseiller.")):
+    with patch("app.api.v1.chat.call_llm", new=AsyncMock(return_value="Bonjour ! Je suis votre conseiller.")):
         resp = await client.post(
             "/api/v1/chat/message",
             json={"message": "Bonjour, j'ai besoin d'aide"},
@@ -26,7 +26,7 @@ async def test_chat_intent_detection(client, client_token):
 
 @pytest.mark.asyncio
 async def test_chat_routing_comparateur(client, client_token):
-    with patch("app.services.agent.call_llm", new=AsyncMock(return_value="Voici le comparatif...")):
+    with patch("app.api.v1.chat.call_llm", new=AsyncMock(return_value="Voici le comparatif...")):
         resp = await client.post(
             "/api/v1/chat/message",
             json={"message": "Je voudrais comparer les offres d'assurance"},
@@ -38,7 +38,7 @@ async def test_chat_routing_comparateur(client, client_token):
 
 @pytest.mark.asyncio
 async def test_chat_history(client, client_token):
-    with patch("app.services.agent.call_llm", new=AsyncMock(return_value="Réponse test")):
+    with patch("app.api.v1.chat.call_llm", new=AsyncMock(return_value="Réponse test")):
         send_resp = await client.post(
             "/api/v1/chat/message",
             json={"message": "Test historique"},

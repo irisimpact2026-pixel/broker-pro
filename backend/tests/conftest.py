@@ -7,7 +7,12 @@ import os
 # second niveau de routage. Doit précéder l'import de app.* (settings est
 # instancié à l'import ; une variable d'environnement prime sur .env).
 os.environ["ROUTAGE_LLM_ACTIVE"] = "false"
+# Aucun test ne doit joindre le vrai LLM : la clé de .env est masquée (une variable
+# d'environnement, même vide, prime sur .env) et le garde ci-dessous fait échouer
+# tout test qui tenterait malgré tout une requête vers OpenRouter.
+os.environ["OPENROUTER_API_KEY"] = ""
 
+import httpx
 import pytest
 import pytest_asyncio
 from httpx import AsyncClient, ASGITransport
@@ -42,6 +47,38 @@ async def init_test_db():
     yield
     await client.drop_database(TEST_DB)
     client.close()
+
+
+@pytest.fixture(autouse=True)
+def interdire_appels_llm(monkeypatch):
+    """Échoue si le test envoie une requête à OpenRouter (mock oublié ou mal ciblé).
+
+    L'exception levée peut être absorbée par l'application (réponse de repli) :
+    c'est la liste des tentatives, vérifiée en fin de test, qui fait foi."""
+    from urllib.parse import urlparse
+    from app.core.config import settings
+
+    hote_llm = urlparse(settings.OPENROUTER_BASE_URL).hostname or "openrouter.ai"
+    tentatives = []
+    envoi_async, envoi_sync = httpx.AsyncClient.send, httpx.Client.send
+
+    def verifier(request):
+        if request.url.host == hote_llm:
+            tentatives.append(str(request.url))
+            raise httpx.ConnectError("appel au LLM interdit pendant les tests", request=request)
+
+    async def send_async(self, request, *args, **kwargs):
+        verifier(request)
+        return await envoi_async(self, request, *args, **kwargs)
+
+    def send_sync(self, request, *args, **kwargs):
+        verifier(request)
+        return envoi_sync(self, request, *args, **kwargs)
+
+    monkeypatch.setattr(httpx.AsyncClient, "send", send_async)
+    monkeypatch.setattr(httpx.Client, "send", send_sync)
+    yield
+    assert not tentatives, f"le test a tenté d'appeler le vrai LLM : {tentatives}"
 
 
 @pytest.fixture(autouse=True)
