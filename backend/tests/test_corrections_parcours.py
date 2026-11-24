@@ -265,3 +265,46 @@ async def test_signer_conseiller_refuse_si_kyc_non_valide(client, admin_token):
     resp = await client.put(f"{API}/contrats/{contrat_id}/signer-conseiller", headers=_h(admin_token))
     assert resp.status_code == 200
     assert resp.json()["statut"] == "actif"
+
+
+# ─── Bug 5 : correction d'une donnée auto déjà collectée ─────────────────────
+
+@pytest.fixture
+def llm_simule(monkeypatch):
+    """Réponse LLM fixe, sans réseau (chat.py importe call_llm par son nom)."""
+    from app.api.v1 import chat
+
+    async def repondre(*_args, **_kwargs):
+        return "Bien noté."
+
+    monkeypatch.setattr(chat, "call_llm", repondre)
+
+
+async def _dire(client, token, message, conversation_id=None) -> dict:
+    corps = {"message": message, **({"conversation_id": conversation_id} if conversation_id else {})}
+    resp = await client.post(f"{API}/chat/message", headers=_h(token), json=corps)
+    assert resp.status_code == 200
+    return resp.json()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("correction", [
+    "Et pour la voiture, je me suis trompé : c'est une Clio 2019, pas 2018.",
+    "En fait la voiture n'est pas 2018 mais 2019.",
+])
+async def test_correction_explicite_d_une_donnee_auto_deja_collectee(client, llm_simule, correction):
+    token, _ = await _nouveau_client(client)
+    r = await _dire(client, token, "Je voudrais assurer ma Renault Clio 2018, essence, 6 chevaux. J'ai 29 ans.")
+    assert r["contexte_collecte"]["vehicule"]["annee_fabrication"] == 2018
+
+    r = await _dire(client, token, correction, r["conversation_id"])
+    assert r["contexte_collecte"]["vehicule"]["annee_fabrication"] == 2019
+    assert r["contexte_collecte"]["vehicule"]["marque"] == "Renault"
+
+
+@pytest.mark.asyncio
+async def test_sans_marqueur_de_modification_une_donnee_auto_n_est_pas_ecrasee(client, llm_simule):
+    token, _ = await _nouveau_client(client)
+    r = await _dire(client, token, "Je voudrais assurer ma Renault Clio 2018, essence, 6 chevaux.")
+    r = await _dire(client, token, "Mon voisin a une voiture de 2021.", r["conversation_id"])
+    assert r["contexte_collecte"]["vehicule"]["annee_fabrication"] == 2018

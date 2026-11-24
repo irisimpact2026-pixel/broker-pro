@@ -24,7 +24,7 @@ _MARQUEUR_MODIFICATION = re.compile(
 # Segment qui énonce l'ancienne valeur : « au lieu de 15 (jours) », « plutôt que 2 ».
 # Il est retiré avant l'extraction, pour que seule la nouvelle valeur soit lue.
 _ANCIENNE_VALEUR = re.compile(
-    r"\b(?:au lieu d[eu']|plutot que|et non(?: pas)?|pas)\s*\d{1,3}"
+    r"\b(?:au lieu d[eu']|plutot que|et non(?: pas)?|pas)\s*\d{1,4}"
     r"(?:\s*(?:jours?|semaines?|mois|voyageurs?|personnes?|adultes?|ans?))?"
 )
 

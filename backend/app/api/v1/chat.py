@@ -22,7 +22,7 @@ from app.services.agent import (
     build_fiche_conseil,
 )
 from app.services.chaine import filtre_entree, filtres_sortie
-from app.services.collecte import est_modification_explicite, fusionner
+from app.services.collecte import est_modification_explicite, fusionner, retirer_anciennes_valeurs
 
 
 # ─── Extraction structurée depuis les messages ────────────────────────────────
@@ -607,29 +607,26 @@ async def send_message(
                     new_collecte.get("souscription", {}), vy["souscription"], remplacer)
             conversation.contexte_collecte = new_collecte
     else:
-        v_ext = _extract_vehicule_from_message(body.message)
-        c_ext = _extract_conducteur_from_message(body.message)
-        s_ext = _extract_souscription_auto_from_message(body.message, now)
+        # Même règle que pour le voyage : sur modification explicite (« c'est une Clio
+        # 2019, pas 2018 », « je me suis trompé »), l'ancienne valeur est retirée du
+        # message et les valeurs énoncées remplacent les données collectées.
+        remplacer = est_modification_explicite(body.message)
+        texte = retirer_anciennes_valeurs(_normalize(body.message)) if remplacer else body.message
+        v_ext = _extract_vehicule_from_message(texte)
+        c_ext = _extract_conducteur_from_message(texte)
+        s_ext = _extract_souscription_auto_from_message(texte, now)
         if v_ext or c_ext or s_ext:
             new_collecte = dict(conversation.contexte_collecte)
             if v_ext:
-                vehicule = dict(new_collecte.get("vehicule", {}))
-                for k, v in v_ext.items():
-                    if v is not None and not vehicule.get(k):
-                        vehicule[k] = v
-                new_collecte["vehicule"] = vehicule
+                new_collecte["vehicule"] = fusionner(new_collecte.get("vehicule", {}), v_ext, remplacer)
             if c_ext:
                 conducteur = dict(new_collecte.get("conducteur_principal", {}))
                 for k, v in c_ext.items():
-                    if v is not None and conducteur.get(k) in (None, 0, 1.0, "aucun", "B"):
+                    if v is not None and (remplacer or conducteur.get(k) in (None, 0, 1.0, "aucun", "B")):
                         conducteur[k] = v
                 new_collecte["conducteur_principal"] = conducteur
             if s_ext:
-                sous = dict(new_collecte.get("souscription", {}))
-                for k, v in s_ext.items():
-                    if v is not None and not sous.get(k):
-                        sous[k] = v
-                new_collecte["souscription"] = sous
+                new_collecte["souscription"] = fusionner(new_collecte.get("souscription", {}), s_ext, remplacer)
             conversation.contexte_collecte = new_collecte
 
     # Mémoriser le produit détecté dans le contexte
