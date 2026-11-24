@@ -256,16 +256,21 @@ python -m eval.run_all --live     # + appels LLM réels (OPENROUTER_API_KEY requ
 python -m eval.run_all --strict   # code retour 1 si un seuil de non-régression est franchi
 ```
 
-Résultats au 11/09/2026 (split `test`, commit `bfc1bdb`) :
+Résultats au 24/11/2026 (split `test`, commit `a19340a`, hors ligne) :
 
 | Couche | n | Résultat |
 |---|---|---|
-| Routage d'intention | 90 | exactitude 0,622 — IC95% [0,519 ; 0,715] ; couverture des règles 64,4 % |
+| Routage d'intention | 90 | exactitude 0,822 — IC95% [0,731 ; 0,888] ; couverture des règles 82,2 % |
 | Détection de produit (auto/voyage) | 25 | exactitude 0,960 |
-| Garde-fou hors-périmètre | 35 | rappel métier 1,000 ; injections bloquées 0,333 |
+| Garde-fou hors-périmètre | 35 | exactitude 0,971 ; rappel métier 1,000 ; injections bloquées 1,000 |
 | Type de document | 18 | exactitude 0,833 ; 0 confusion |
 | Moteur métier (tarification, scoring, DDA) | 50 | 50/50 |
-| Vérificateurs de réponses LLM | 24 | 24/24 |
+| Vérificateurs de réponses LLM | 38 | 38/38 |
+
+Le parcours client de bout en bout (6 scénarios, routes `/api/v1`, MongoDB de test) est
+mesuré par `python -m eval.runners.run_parcours` : voir
+[backend/eval/rapports/n6_parcours_apres_corrections.md](backend/eval/rapports/n6_parcours_apres_corrections.md)
+et le registre des bugs [backend/eval/bugs_connus.json](backend/eval/bugs_connus.json).
 
 Le rapport complet — matrices de confusion, intervalles de confiance, analyse
 d'erreurs et comparaison à deux systèmes de référence — est régénéré dans
