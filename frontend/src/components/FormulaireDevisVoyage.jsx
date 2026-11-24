@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { tarificationAPI } from '../api/index'
+import { dossierDevisVoyage, nbJoursVoyage } from '../utils/dossierVoyage.mjs'
 
 const TABS = [
   { id: 'voyage', label: '✈️ Voyage' },
@@ -59,16 +60,6 @@ const inputStyle = {
   outline: 'none',
 }
 const selectStyle = { ...inputStyle }
-
-function computeNbJours(voyage) {
-  if (voyage.date_depart && voyage.date_retour) {
-    const d1 = new Date(voyage.date_depart)
-    const d2 = new Date(voyage.date_retour)
-    const diff = Math.round((d2 - d1) / 86400000) + 1
-    if (diff >= 1) return diff
-  }
-  return voyage.nb_jours || null
-}
 
 function OffreCard({ offre, onSelect }) {
   const color = NIVEAU_COLOR[offre.niveau] || 'var(--primary)'
@@ -145,7 +136,7 @@ export default function FormulaireDevisVoyage({ onClose, user, demandeVoyage, on
 
   const v = demandeVoyage.voyage
   const s = demandeVoyage.souscription
-  const nbJours = computeNbJours(v)
+  const nbJours = nbJoursVoyage(v)
 
   const missingVoyage = !((v.zone || v.pays_destination) && nbJours)
   const missingCouverture = !s.niveau_couverture
@@ -252,8 +243,11 @@ export default function FormulaireDevisVoyage({ onClose, user, demandeVoyage, on
               <Field label="Date de départ" required>
                 <input style={inputStyle} type="date" value={v.date_depart || ''} onChange={(e) => set('voyage', 'date_depart', e.target.value)} />
               </Field>
-              <Field label="Date de retour" required>
+              <Field label="Date de retour">
                 <input style={inputStyle} type="date" value={v.date_retour || ''} onChange={(e) => set('voyage', 'date_retour', e.target.value)} />
+              </Field>
+              <Field label="Ou durée du séjour (jours)">
+                <input style={inputStyle} type="number" value={v.nb_jours || ''} onChange={(e) => set('voyage', 'nb_jours', parseInt(e.target.value) || null)} placeholder="Ex: 10" min="1" max="365" disabled={!!(v.date_depart && v.date_retour)} />
               </Field>
               <Field label="Nombre de voyageurs" required>
                 <input style={inputStyle} type="number" value={v.nb_voyageurs || ''} onChange={(e) => set('voyage', 'nb_voyageurs', parseInt(e.target.value) || 1)} placeholder="1" min="1" max="20" />
@@ -333,7 +327,9 @@ export default function FormulaireDevisVoyage({ onClose, user, demandeVoyage, on
                   key={i}
                   offre={offre}
                   onSelect={(o) => {
-                    if (onOffreSelected) onOffreSelected(o)
+                    // Le devis reçoit le dossier voyage complet (dates ou durée, destination,
+                    // voyageurs, options) ; le serveur complète encore avec la collecte du chat.
+                    if (onOffreSelected) onOffreSelected(o, dossierDevisVoyage(demandeVoyage, o))
                     onClose()
                   }}
                 />
@@ -374,7 +370,7 @@ export default function FormulaireDevisVoyage({ onClose, user, demandeVoyage, on
                   </span>.
                 </>
               ) : (
-                'Renseignez la destination et les dates du voyage.'
+                'Renseignez la destination, la date de départ et la date de retour ou la durée.'
               )}
             </div>
             <button

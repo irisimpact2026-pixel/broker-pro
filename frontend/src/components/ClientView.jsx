@@ -414,11 +414,12 @@ export default function ClientView() {
     send(msg)
   }
 
-  const handleOffreVoyageSelected = (offre) => {
+  const handleOffreVoyageSelected = (offre, dossier) => {
     const niveauLabel = { essentiel: 'Essentiel', confort: 'Confort', premium: 'Premium' }
     const msg = `Je prends le ${offre.nom} — ${offre.prime_estimee} DT (${niveauLabel[offre.niveau] || offre.niveau})`
     setProduit('voyage')
-    send(msg, { contexte: demandeVoyage })
+    // Dossier construit par FormulaireDevisVoyage (dossierDevisVoyage) : durée comprise.
+    send(msg, { contexte: dossier || demandeVoyage })
   }
 
   const handleKey = (e) => {
