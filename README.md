@@ -8,10 +8,10 @@ SaaS multi-agents IA pour le marché tunisien. Toutes les primes sont en **DT (D
 |-----------|-------------|
 | Backend | FastAPI 0.111 + Beanie ODM (MongoDB Atlas) |
 | Frontend | React 18 + Vite + CSS Glassmorphism |
-| IA | 6 agents via OpenRouter (Llama 3 8B Instruct) |
-| KYC | Veriff (webhooks) |
+| IA | 6 agents via OpenRouter (Llama 3.1 8B Instruct) |
+| KYC | OCR local de la CIN (suggestions) + validation par un conseiller — Veriff **non intégré** |
 | PDF | Google Apps Script (primaire) + reportlab (fallback) |
-| OCR | EasyOCR + Tesseract (fr + ar) + Gemini Vision |
+| OCR | 100 % local : OpenCV + Tesseract (fra + ara) via pytesseract — aucun appel réseau |
 | Scheduler | APScheduler |
 | Rate limiting | SlowAPI |
 
@@ -39,8 +39,7 @@ APPS_SCRIPT_URL=https://script.google.com/macros/s/YOUR_SCRIPT_ID/exec
 
 Variables optionnelles :
 ```env
-VERIFF_API_KEY=
-VERIFF_WEBHOOK_SECRET=
+TESSERACT_CMD=          # chemin du binaire Tesseract s'il n'est pas dans le PATH
 UPLOAD_DIR=./uploads
 MAX_UPLOAD_SIZE_MB=5
 ALLOWED_ORIGINS=http://localhost:3001,http://localhost:5173
@@ -62,9 +61,18 @@ docker-compose up --build
 **Backend :**
 ```bash
 cd backend
-pip install -r requirements.txt
+pip install -r requirements.txt   # inclut pytesseract 0.3.13 et pytest-asyncio 0.24.0
 uvicorn app.main:app --reload --port 8000
 ```
+
+**OCR (Tesseract) :** `pytesseract` n'est qu'une interface ; le binaire Tesseract 5 doit être
+installé sur la machine, avec les langues `fra` et `ara` :
+- Debian/Ubuntu : `apt install tesseract-ocr tesseract-ocr-fra tesseract-ocr-ara`
+- Windows : installeur UB Mannheim, puis `TESSERACT_CMD=C:\Program Files\Tesseract-OCR	esseract.exe`
+  dans `backend/.env` si le binaire n'est pas dans le PATH.
+
+Sans Tesseract, l'upload fonctionne mais chaque pièce est marquée `ocr_status: "error"` ;
+le conseiller saisit alors les données à la main.
 
 **Frontend :**
 ```bash
@@ -131,9 +139,24 @@ Chaque agent reçoit le contexte complet : profil client, catalogue d'offres, co
 | 3 | `Step3Tarification` | Sélection de la couverture et calcul de prime |
 | 4 | `Step4Comparatif` | Comparaison des offres du marché |
 | 5 | `Step5Devis` | Révision et validation du devis (PDF Google Apps Script) |
-| 6 | `Step6KYC` | Vérification d'identité (Veriff + OCR CIN) |
+| 6 | `Step6KYC` | Vérification d'identité : OCR local de la CIN (suggestions), puis validation par le conseiller |
 | 7 | `Step7Paiement` | Paiement de la prime |
 | 8 | `Step8Contrat` | Signature double (client + conseiller) et remise de la police |
+
+## Vérification d'identité (KYC)
+
+1. Le client dépose sa CIN (`POST /pieces-jointes/upload`). L'OCR local lit les champs et
+   les conserve comme **suggestions** dans la pièce (`ocr_extrait`, avec `_confiance` et
+   `_a_verifier`). Rien n'est écrit dans le profil à ce stade.
+2. Le conseiller valide la pièce (`PUT /pieces-jointes/{id}/valider`) ou corrige les
+   champs (`PUT /pieces-jointes/{id}/ocr`) : les données deviennent alors celles du profil.
+   Si l'OCR s'abstient (pièce floue ou tronquée), la saisie manuelle prend le relais.
+3. Le conseiller rend la décision KYC (`PUT /users/{id}/kyc` : `verified` / `rejected`).
+4. Un devis peut être créé avant le KYC (étape 5, KYC à l'étape 6) ; en revanche,
+   `signer-conseiller` refuse d'activer le contrat (409) tant que le KYC n'est pas `verified`.
+
+Veriff n'est pas intégré : les variables `VERIFF_*` de `.env.example` et les champs
+`kyc_provider` / `kyc_reference` du modèle `User` sont réservés et ne sont lus par aucun code.
 
 ## Endpoints API
 
@@ -209,9 +232,14 @@ Types d'offres générés (× 5 compagnies) :
 
 ```bash
 cd backend
-pytest tests/ -v        # tests fonctionnels (nécessite MongoDB)
+pytest tests/ -v        # tests fonctionnels (MongoDB sur localhost:27017, base brokerpro_test)
 pytest eval/ -v         # non-régression de l'IA (hors ligne, sans base ni clé API)
 ```
+
+Les tests fonctionnels utilisent pytest 8.2 et **pytest-asyncio 0.24.0** (boucle asyncio
+unique pour la session, `asyncio_default_fixture_loop_scope = session` dans `pytest.ini`).
+Ils n'appellent jamais le vrai LLM : la clé OpenRouter est masquée et tout test qui
+tenterait une requête vers OpenRouter échoue.
 
 ## Évaluation de l'IA
 
