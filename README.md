@@ -234,6 +234,7 @@ Types d'offres générés (× 5 compagnies) :
 cd backend
 pytest tests/ -v        # tests fonctionnels (MongoDB sur localhost:27017, base brokerpro_test)
 pytest eval/ -v         # non-régression de l'IA (hors ligne, sans base ni clé API)
+cd ../frontend && npm test   # dossier du devis voyage (node --test, sans dépendance)
 ```
 
 Les tests fonctionnels utilisent pytest 8.2 et **pytest-asyncio 0.24.0** (boucle asyncio

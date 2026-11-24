@@ -91,8 +91,11 @@ Aucun cas de référence N3 n'a changé. Le filtre par couverture et la sélecti
 
 ## Bugs ouverts (registre)
 
-- **B17.** Le frontend (`Step6Devis.jsx`) n'envoie aucun champ voyage au devis. C'est atténué : le serveur complète avec le dossier collecté par le chat. Sans conversation, le devis retombe sur les valeurs par défaut (zone europe, 1 voyageur, 15 jours).
-- **B18.** `easyocr==1.7.1` figure dans `requirements.txt` mais n'est importé nulle part (dépendance lourde : torch). `OPENROUTER_VISION_MODEL` n'est utilisé que par `/health`.
+Mis à jour après le rapport : **B17** est corrigé par `03df899` (le formulaire voyage envoie le dossier complet ; tests `npm test`) et **B18** par `1d03839` (easyocr retiré). En relisant le chemin voyage du frontend, trois nouveaux points ont été relevés ; ils sont ouverts et non mesurés par N6 :
+
+- **B19.** Le chat choisit la première offre dont le nom correspond : la compagnie de l'offre cliquée n'est pas transmise.
+- **B20.** Le formulaire ne reprend pas les corrections faites dans le chat et les écrase au message suivant (`contexte_devis`).
+- **B21.** Les composants `steps/` (dont `Step6Devis.jsx`) ne sont importés nulle part. Par ailleurs, le chat exige le KYC pour créer un devis, ce qui contredit B08 (devis avant KYC voulu).
 
 ## Choix de conception à valider
 

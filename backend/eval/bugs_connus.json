@@ -115,14 +115,35 @@
     },
     {
       "id": "B17",
-      "description": "Le frontend (Step6Devis.jsx) n'envoie aucun champ voyage à POST /contrats/devis. Atténué depuis cd4f0f3 : le serveur complète avec le dossier collecté par le chat ; sans conversation, le devis retombe sur zone europe, 1 voyageur, 15 jours.",
+      "description": "Le devis voyage créé depuis l'interface ne recevait pas le dossier voyage complet : FormulaireDevisVoyage transmettait demandeVoyage tel quel au chat (qui crée le devis), sans la durée calculée et avec des champs à null. Désormais dossierDevisVoyage envoie dates ou nombre de jours, destination, voyageurs, âge et options ; le complément serveur (cd4f0f3) reste le filet. NB : la description initiale visait Step6Devis.jsx, qui n'est en fait monté nulle part (voir B21).",
+      "source": "lecture du code",
+      "statut": "corrigé",
+      "commit": "03df899"
+    },
+    {
+      "id": "B18",
+      "description": "easyocr==1.7.1 figurait dans requirements.txt mais n'était importé nulle part (dépendance lourde : torch). Retiré. OPENROUTER_VISION_MODEL reste déclaré mais n'est lu que par /health.",
+      "source": "lecture du code",
+      "statut": "corrigé",
+      "commit": "1d03839"
+    },
+    {
+      "id": "B19",
+      "description": "Le chat (_handle_subscription) choisit la première offre du catalogue dont le nom correspond au message (« Je prends le Voyage Confort… ») : la compagnie de l'offre cliquée dans le formulaire n'est pas transmise, le devis peut porter sur une autre compagnie que celle affichée.",
       "source": "lecture du code",
       "statut": "ouvert",
       "commit": null
     },
     {
-      "id": "B18",
-      "description": "easyocr==1.7.1 figure dans requirements.txt mais n'est importé nulle part (dépendance lourde : torch) ; de même OPENROUTER_VISION_MODEL n'est utilisé que par /health.",
+      "id": "B20",
+      "description": "Le frontend ne reprend une valeur collectée par le chat que si son champ est vide (mergeContexteIntoVoyage / mergeContexteIntoDevis) et renvoie son dossier à chaque message (contexte_devis, qui remplace la section entière côté serveur) : une correction faite dans le chat (« 10 jours au lieu de 15 ») est écrasée par l'ancienne valeur du formulaire au message suivant. Non mesuré par N6 (le runner n'envoie pas contexte_devis).",
+      "source": "lecture du code",
+      "statut": "ouvert",
+      "commit": null
+    },
+    {
+      "id": "B21",
+      "description": "Les composants frontend/src/components/steps/ (Step2…Step8, dont Step6Devis.jsx qui n'envoie que des champs véhicule) ne sont importés nulle part : code mort. Par ailleurs le chat exige un KYC vérifié pour créer un devis (kyc_required), alors que le devis avant KYC est le comportement voulu (B08) : à aligner.",
       "source": "lecture du code",
       "statut": "ouvert",
       "commit": null
