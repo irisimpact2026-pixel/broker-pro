@@ -236,3 +236,32 @@ async def test_upload_cin_n_ecrit_rien_dans_le_profil_avant_decision_kyc(client,
     profil = await User.get(client_id)
     assert profil.cin_numero == OCR_CIN["cin_numero"]
     assert profil.cin_valide
+
+
+# ─── Bug 4 : contrat activable sans KYC ──────────────────────────────────────
+
+async def _devis_signe_par_le_client(client, token) -> str:
+    offre = await _offre_auto()
+    resp = await client.post(f"{API}/contrats/devis", headers=_h(token), json={"offre_id": str(offre.id)})
+    assert resp.status_code == 201
+    contrat_id = resp.json()["id"]
+    assert (await client.put(f"{API}/contrats/{contrat_id}/signer-client", headers=_h(token))).status_code == 200
+    return contrat_id
+
+
+@pytest.mark.asyncio
+async def test_signer_conseiller_refuse_si_kyc_non_valide(client, admin_token):
+    token, client_id = await _nouveau_client(client)
+    contrat_id = await _devis_signe_par_le_client(client, token)
+
+    resp = await client.put(f"{API}/contrats/{contrat_id}/signer-conseiller", headers=_h(admin_token))
+    assert resp.status_code == 409
+    contrat = (await client.get(f"{API}/contrats/{contrat_id}", headers=_h(token))).json()
+    assert contrat["statut"] != "actif"
+    assert not contrat["signe_conseiller"]
+
+    # Une fois le KYC validé, la signature aboutit.
+    await client.put(f"{API}/users/{client_id}/kyc", json={"decision": "verified"}, headers=_h(admin_token))
+    resp = await client.put(f"{API}/contrats/{contrat_id}/signer-conseiller", headers=_h(admin_token))
+    assert resp.status_code == 200
+    assert resp.json()["statut"] == "actif"

@@ -318,6 +318,15 @@ async def signer_conseiller(
     if contrat.signe_conseiller:
         raise HTTPException(status_code=400, detail="Déjà signé par le conseiller")
 
+    # Un contrat ne peut être signé (donc activé) côté courtier qu'après la vérification
+    # d'identité du client.
+    client_contrat = await User.get(contrat.client_id)
+    if not client_contrat or client_contrat.kyc_status != "verified":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="KYC du client non validé : la signature du conseiller est impossible",
+        )
+
     updates = {"signe_conseiller": True}
     if contrat.signe_client:
         updates["statut"] = "actif"
