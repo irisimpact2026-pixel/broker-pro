@@ -283,7 +283,7 @@ def _pytesseract():
         ) from exc
 
     from app.core.config import settings
-    chemin = (getattr(settings, "TESSERACT_CMD", "") or "").strip()
+    chemin = (settings.TESSERACT_CMD or "").strip()
     if chemin:
         pytesseract.pytesseract.tesseract_cmd = chemin
     try:

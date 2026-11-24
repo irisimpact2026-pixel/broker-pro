@@ -32,6 +32,10 @@ class Settings(BaseSettings):
     UPLOAD_DIR: str = "./uploads"
     MAX_UPLOAD_SIZE_MB: int = 5
 
+    # OCR local : chemin du binaire Tesseract s'il n'est pas dans le PATH
+    # (ex. C:\Program Files\Tesseract-OCR\tesseract.exe). Vide = PATH.
+    TESSERACT_CMD: str = ""
+
     # CORS
     ALLOWED_ORIGINS: str = "http://localhost:3000,http://localhost:5173"
 

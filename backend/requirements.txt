@@ -32,6 +32,9 @@ Pillow==10.3.0
 numpy>=1.21.0,<2.0.0
 easyocr==1.7.1
 opencv-python-headless==4.10.0.84
+# Tesseract local (app/services/ocr_service.py) : binaire système requis, langues fra + ara ;
+# chemin du binaire via TESSERACT_CMD dans .env s'il n'est pas dans le PATH.
+pytesseract==0.3.13
 
 # PDF generation fallback
 reportlab==4.2.0

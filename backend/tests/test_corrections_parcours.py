@@ -349,3 +349,26 @@ async def test_signer_conseiller_cree_l_echeance_si_rien_n_est_paye(client, admi
     assert resp.status_code == 200
     echeances = await _echeances(contrat_id)
     assert [(p.montant, p.statut) for p in echeances] == [(prime, "en_attente")]
+
+
+# ─── Bug 7 : pytesseract absent des dépendances, TESSERACT_CMD sans effet ─────
+
+def test_pytesseract_est_une_dependance_declaree():
+    from pathlib import Path
+    lignes = (Path(__file__).resolve().parents[1] / "requirements.txt").read_text(encoding="utf-8").splitlines()
+    assert any(l.strip().lower().startswith("pytesseract") for l in lignes)
+
+
+def test_tesseract_cmd_de_l_environnement_est_applique(monkeypatch):
+    import pytesseract
+    from app.core import config
+    from app.services.ocr_service import _pytesseract
+
+    chemin = "C:/outils/Tesseract-OCR/tesseract.exe"
+    monkeypatch.setenv("TESSERACT_CMD", chemin)
+    monkeypatch.setattr(config, "settings", config.Settings())
+    monkeypatch.setattr(pytesseract.pytesseract, "tesseract_cmd", "tesseract")   # restauré après le test
+    monkeypatch.setattr(pytesseract, "get_tesseract_version", lambda: "5.4.0")
+
+    _pytesseract()
+    assert pytesseract.pytesseract.tesseract_cmd == chemin
