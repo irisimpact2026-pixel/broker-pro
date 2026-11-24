@@ -18,7 +18,7 @@ from app.core.dependencies import get_current_user
 from app.core.config import settings
 from app.services.agent import (
     detect_intent, get_system_prompt, call_llm,
-    detect_produit, compute_voyage_prime, resolve_nb_jours, niveau_from_offre,
+    detect_produit, compute_voyage_prime, compute_auto_prime, resolve_nb_jours, niveau_from_offre,
     build_fiche_conseil,
 )
 from app.services.chaine import filtre_entree, filtres_sortie
@@ -452,7 +452,15 @@ async def _handle_subscription(
             ),
         }
 
-    # ── Produit AUTO (comportement historique) ───────────────────────────────
+    # ── Produit AUTO ─────────────────────────────────────────────────────────
+    # Prime du moteur de tarification (facteurs de risque inclus), identique à celle
+    # affichée par /tarification/devis-complet pour le même dossier.
+    prime = compute_auto_prime(
+        offre.prime_annuelle_min,
+        vehicule=contexte.get("vehicule") or {},
+        conducteur=contexte.get("conducteur_principal") or {},
+        souscription=contexte.get("souscription") or {},
+    )
     contrat = Contrat(
         client_id=user.id,
         conseiller_id=conseiller_id,
@@ -463,7 +471,7 @@ async def _handle_subscription(
         statut="devis",
         date_debut=now,
         date_fin=now + timedelta(days=365),
-        prime_annuelle=offre.prime_annuelle_min,
+        prime_annuelle=prime,
         franchise=offre.franchise,
         garanties_souscrites=offre.garanties,
     )
@@ -484,13 +492,13 @@ async def _handle_subscription(
         "contrat_id": str(contrat.id),
         "numero_contrat": numero,
         "offre_nom": offre.nom,
-        "prime_annuelle": offre.prime_annuelle_min,
+        "prime_annuelle": prime,
         "franchise": offre.franchise,
         "message": (
             f"Votre devis a été créé avec succès !\n"
             f"Numéro : {numero}\n"
             f"Offre : {offre.nom}\n"
-            f"Prime : {offre.prime_annuelle_min} DT/an | Franchise : {offre.franchise} DT\n\n"
+            f"Prime : {prime} DT/an | Franchise : {offre.franchise} DT\n\n"
             f"Rendez-vous dans Mes Contrats pour le signer."
         ),
     }

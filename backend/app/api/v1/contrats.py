@@ -8,9 +8,13 @@ from fastapi import APIRouter, HTTPException, status, Depends, Query
 from pydantic import BaseModel
 from beanie import PydanticObjectId
 
-from app.models.schemas import Contrat, Offre, User, Paiement, FicheConseil
+from app.models.schemas import (
+    Contrat, Offre, User, Paiement, FicheConseil, Conversation, ConducteurPrincipal,
+)
 from app.core.dependencies import get_current_user, require_conseiller_or_admin
-from app.services.agent import compute_voyage_prime, niveau_from_offre, build_fiche_conseil
+from app.services.agent import (
+    compute_voyage_prime, compute_auto_prime, resolve_nb_jours, niveau_from_offre, build_fiche_conseil,
+)
 
 router = APIRouter()
 
@@ -37,6 +41,21 @@ class DevisCreate(BaseModel):
     nb_voyageurs: Optional[int] = None
     age_voyageur_principal: Optional[int] = None
     options_voyage: List[str] = []
+    nb_jours: Optional[int] = None          # durée tarifée, si pas de date de retour
+    # Dossier de tarification auto (facteurs de risque). Absent → dossier collecté par le chat.
+    conducteur_principal: Optional[ConducteurPrincipal] = None
+    usage: Optional[str] = None             # perso | commercial
+    type_couverture: Optional[str] = None   # tiers_simple | tiers_etendu | tous_risques
+
+
+async def _dossier_collecte(client_id) -> dict:
+    """Dossier collecté par le chat pour ce client (conversation la plus récente), ou {}."""
+    conv = await Conversation.find(Conversation.client_id == client_id).sort("-updated_at").first_or_none()
+    return dict(conv.contexte_collecte or {}) if conv else {}
+
+
+def _sans_vides(d: dict) -> dict:
+    return {k: v for k, v in d.items() if v is not None}
 
 
 async def _next_numero_contrat() -> str:
@@ -113,21 +132,31 @@ async def create_devis(body: DevisCreate, current_user: User = Depends(get_curre
             admin = await User.find_one(User.role == "admin")
             conseiller_id = admin.id if admin else client.id
 
+    # Dossier collecté par le chat : complète les champs absents de la requête, pour que
+    # la prime facturée soit celle que la tarification a affichée au client.
+    collecte = await _dossier_collecte(client.id)
+
     if offre.type_assurance == "voyage":
+        voyage_c = collecte.get("voyage") or {}
+        sous_c = collecte.get("souscription") or {}
         date_debut = body.date_depart or body.date_debut or datetime.utcnow()
         if body.date_retour:
             date_fin = body.date_retour
             nb_jours = max(1, (date_fin - date_debut).days + 1)
         else:
-            nb_jours = 15
+            # Durée réellement tarifée : nb_jours de la requête, sinon dates ou durée
+            # collectées ; 15 jours seulement si aucune durée n'est connue.
+            duree = ({"nb_jours": body.nb_jours} if body.nb_jours else {
+                k: voyage_c.get(k) for k in ("date_depart", "date_retour", "nb_jours")})
+            nb_jours = resolve_nb_jours(duree)
             date_fin = date_debut + timedelta(days=nb_jours)
         prime = compute_voyage_prime(
             niveau=niveau_from_offre(offre),
-            zone=body.zone_voyage or "europe",
+            zone=body.zone_voyage or voyage_c.get("zone") or "europe",
             nb_jours=nb_jours,
-            nb_voyageurs=body.nb_voyageurs or 1,
-            age_max=body.age_voyageur_principal,
-            options=body.options_voyage,
+            nb_voyageurs=body.nb_voyageurs or voyage_c.get("nb_voyageurs") or 1,
+            age_max=body.age_voyageur_principal or voyage_c.get("age_voyageur_principal"),
+            options=body.options_voyage or sous_c.get("options") or [],
             tarif_jour=offre.tarif_jour,
         )
         contrat = Contrat(
@@ -163,6 +192,18 @@ async def create_devis(body: DevisCreate, current_user: User = Depends(get_curre
     else:
         date_debut = body.date_debut or datetime.utcnow()
         date_fin = date_debut + timedelta(days=365)
+        # Prime calculée par le moteur de tarification (facteurs de risque inclus),
+        # identique à celle affichée par /tarification/devis-complet.
+        vehicule = {**(collecte.get("vehicule") or {}), **_sans_vides({
+            "marque": body.marque_vehicule, "modele": body.modele_vehicule,
+            "annee_fabrication": body.annee_vehicule, "puissance_fiscale": body.puissance_fiscale,
+            "valeur_venale": body.valeur_venale, "usage": body.usage,
+        })}
+        conducteur = (body.conducteur_principal.model_dump() if body.conducteur_principal
+                      else (collecte.get("conducteur_principal") or {}))
+        souscription = {**(collecte.get("souscription") or {}),
+                        **_sans_vides({"type_couverture": body.type_couverture})}
+        prime = compute_auto_prime(offre.prime_annuelle_min, vehicule, conducteur, souscription)
         contrat = Contrat(
             client_id=client.id,
             conseiller_id=conseiller_id,
@@ -173,7 +214,7 @@ async def create_devis(body: DevisCreate, current_user: User = Depends(get_curre
             statut="devis",
             date_debut=date_debut,
             date_fin=date_fin,
-            prime_annuelle=offre.prime_annuelle_min,
+            prime_annuelle=prime,
             franchise=offre.franchise,
             garanties_souscrites=body.garanties_souscrites or offre.garanties,
             immatriculation=body.immatriculation,

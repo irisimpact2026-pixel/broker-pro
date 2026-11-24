@@ -914,6 +914,59 @@ def facteur_age_voyage(age: Optional[int]) -> float:
     return 2.5
 
 
+FACTEUR_COUVERTURE_AUTO = {
+    "tous_risques": 1.40,
+    "tiers_etendu": 1.15,
+    "tiers_simple": 1.00,
+}
+
+
+def compute_auto_prime(
+    prime_base: float,
+    vehicule: Optional[dict] = None,
+    conducteur: Optional[dict] = None,
+    souscription: Optional[dict] = None,
+) -> float:
+    """Prime annuelle auto d'une offre, facteurs de risque inclus.
+
+    Source unique du calcul : utilisée par /tarification/devis-complet (prime affichée)
+    et par la création de devis (prime facturée), pour que les deux coïncident.
+    `prime_base` = prime_annuelle_min de l'offre ; dictionnaires au format du dossier
+    collecté (vehicule / conducteur_principal / souscription).
+    """
+    v = vehicule or {}
+    c = conducteur or {}
+    s = souscription or {}
+    puissance = v.get("puissance_fiscale") or 7
+    annee = v.get("annee_fabrication")
+    valeur_venale = v.get("valeur_venale") or 0
+    antecedents = c.get("antecedents_sinistres_5ans") or 0
+    cbm = c.get("coefficient_bonus_malus") or 1.0
+    age = c.get("age")
+
+    prime = prime_base
+    # Véhicule
+    if puissance > 10:
+        prime *= 1 + (puissance - 10) * 0.04
+    if v.get("usage") == "commercial":
+        prime *= 1.25
+    if annee and annee < 2010:
+        prime *= 1.10
+    if valeur_venale > 100_000:
+        prime *= 1.15
+    # Conducteur
+    if antecedents > 0:
+        prime *= 1 + antecedents * 0.15
+    prime *= cbm
+    if age and age < 25:
+        prime *= 1.30
+    elif age and age > 70:
+        prime *= 1.15
+    # Couverture
+    prime *= FACTEUR_COUVERTURE_AUTO.get(s.get("type_couverture") or "tiers_simple", 1.0)
+    return round(prime, 2)
+
+
 def resolve_nb_jours(voyage: dict) -> int:
     """Durée du voyage en jours : dates prioritaires, sinon nb_jours, sinon 15 par défaut."""
     depart = voyage.get("date_depart")

@@ -12,7 +12,7 @@ from app.models.schemas import (
 from app.core.dependencies import get_current_user
 from app.services.agent import (
     validate_vehicule_data,
-    compute_voyage_prime, resolve_nb_jours, niveau_from_offre,
+    compute_voyage_prime, compute_auto_prime, resolve_nb_jours, niveau_from_offre,
     NIVEAU_TARIF_JOUR, NIVEAU_PLAFOND, ZONE_FACTEUR_VOYAGE,
 )
 
@@ -164,43 +164,15 @@ async def devis_complet(
     age = c.age
     type_couverture = s.type_couverture or "tiers_simple"
 
-    FACTEUR_COUVERTURE = {
-        "tous_risques": 1.40,
-        "tiers_etendu": 1.15,
-        "tiers_simple": 1.00,
-    }
-    facteur_couv = FACTEUR_COUVERTURE.get(type_couverture, 1.0)
-
     offres_docs = await Offre.find(Offre.is_active == True, Offre.type_assurance == "auto").to_list()
     result = []
 
     for offre in offres_docs:
         compagnie = await Compagnie.get(offre.compagnie_id)
-        prime = offre.prime_annuelle_min
-
-        # Véhicule
-        if puissance > 10:
-            prime *= 1 + (puissance - 10) * 0.04
-        if usage == "commercial":
-            prime *= 1.25
-        if annee and annee < 2010:
-            prime *= 1.10
-        if valeur_venale > 100_000:
-            prime *= 1.15
-
-        # Conducteur
-        if antecedents > 0:
-            prime *= 1 + antecedents * 0.15
-        prime *= cbm
-        if age and age < 25:
-            prime *= 1.30
-        elif age and age > 70:
-            prime *= 1.15
-
-        # Couverture
-        prime *= facteur_couv
-
-        prime = round(prime, 2)
+        prime = compute_auto_prime(
+            offre.prime_annuelle_min,
+            vehicule=v.model_dump(), conducteur=c.model_dump(), souscription=s.model_dump(),
+        )
         score = round((len(offre.garanties) * 100) / max(prime, 1), 4)
 
         result.append({
