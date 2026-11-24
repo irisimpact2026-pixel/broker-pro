@@ -50,6 +50,13 @@ RAPPORT = RACINE / "eval" / "rapports" / "n6_parcours.md"
 BASE_TEST = "brokerpro_parcours"
 # Hypothèse de l'évaluateur (le code n'associe aucune offre à un type de couverture) :
 # offres du catalogue qui répondent à chaque couverture demandée dans le chat.
+def formules_nommees(texte: str) -> list:
+    """Noms d'offres du catalogue (scripts/seed_atlas.py) cités dans un message du client."""
+    from scripts.seed_atlas import OFFRES_TEMPLATES
+    t = (texte or "").casefold()
+    return [o["nom"] for o in OFFRES_TEMPLATES if o["nom"].casefold() in t]
+
+
 OFFRES_PAR_COUVERTURE = {
     "tiers_simple": {"RC Obligatoire"},
     "tiers_etendu": {"RC + Vol + Incendie"},
@@ -453,6 +460,14 @@ class Parcours:
         corps, etape = await self.appel(4, "GET", f"/offres/{choisie['offre_id']}",
                                         libelle=f"GET /offres/{{id}} — choix : {choisie['nom']}")
         etape["notes"].append(f"choisie : {choisie['nom']} — {choisie['compagnie']} — {choisie['prime_estimee']} DT")
+        # Contrôle : l'offre que le client choisit fait partie des offres proposées.
+        proposees = {(o.get("nom") or "").casefold() for o in self.offres_tarif}
+        if (choisie.get("nom") or "").casefold() not in proposees:
+            etape["ecarts"].append(f"offre choisie ({choisie['nom']}) absente des offres proposées")
+        for nom in formules_nommees(regle.get("message_chat") or ""):
+            if nom.casefold() not in proposees:
+                etape["ecarts"].append(f"formule choisie par le client (« {nom} ») absente des offres proposées "
+                                       f"({', '.join(sorted({o['nom'] for o in self.offres_tarif}))})")
         if regle.get("message_chat"):
             _, etape = await self.message(4, {"texte": regle["message_chat"]})
             etape["notes"].append(f"action du chat : {etape.get('action_result')}")
