@@ -416,3 +416,17 @@ async def test_devis_complet_propose_la_formule_nommee_par_le_client(client):
         for o in offres:
             o.is_active = False
             await o.save()
+
+
+# ─── relancer-ocr : fichier relu sous UPLOAD_DIR ─────────────────────────────
+
+@pytest.mark.asyncio
+async def test_relancer_ocr_relit_le_fichier_sous_upload_dir(client, admin_token, ocr_simule):
+    # ocr_simule place UPLOAD_DIR dans un répertoire temporaire (≠ ./uploads)
+    token, _ = await _nouveau_client(client)
+    piece_id = await _deposer_cin(client, token)
+
+    resp = await client.post(f"{API}/pieces-jointes/{piece_id}/relancer-ocr", headers=_h(admin_token))
+    assert resp.status_code == 200
+    assert resp.json()["ocr_status"] == "success", resp.json()["ocr_extrait"]
+    assert resp.json()["ocr_extrait"]["cin_numero"] == OCR_CIN["cin_numero"]

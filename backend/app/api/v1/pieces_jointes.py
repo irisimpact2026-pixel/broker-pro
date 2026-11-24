@@ -274,6 +274,17 @@ async def update_ocr(
     }
 
 
+def _chemin_upload(url: str) -> str:
+    """Chemin disque d'un fichier déposé, à partir de son URL publique
+    (« /uploads/<type>/<fichier> », écrite à l'upload sous settings.UPLOAD_DIR)."""
+    relatif = url.split("/uploads/", 1)[1] if "/uploads/" in url else url.lstrip("/")
+    racine = os.path.abspath(settings.UPLOAD_DIR)
+    chemin = os.path.abspath(os.path.join(racine, relatif))
+    if os.path.commonpath([racine, chemin]) != racine:
+        raise ValueError("chemin de fichier hors du répertoire d'upload")
+    return chemin
+
+
 @router.post("/{piece_id}/relancer-ocr")
 async def relancer_ocr(
     piece_id: str,
@@ -290,14 +301,14 @@ async def relancer_ocr(
         raise HTTPException(status_code=400, detail="OCR non disponible pour ce type de document")
 
     try:
-        recto_path = piece.url.lstrip("/")
+        recto_path = _chemin_upload(piece.url)
         async with aiofiles.open(recto_path, "rb") as f:
             content = await f.read()
 
         verso_content = None
         if piece.url_verso:
             try:
-                async with aiofiles.open(piece.url_verso.lstrip("/"), "rb") as f:
+                async with aiofiles.open(_chemin_upload(piece.url_verso), "rb") as f:
                     verso_content = await f.read()
             except Exception:
                 pass
