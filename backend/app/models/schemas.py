@@ -82,6 +82,7 @@ class ClientDevisData(BaseModel):
 
 class SouscriptionData(BaseModel):
     type_couverture: Optional[str] = None    # tiers_simple | tiers_etendu | tous_risques
+    formule_souhaitee: Optional[str] = None  # offre nommée par le client (ex. « Tous Risques Standard »)
     garanties_optionnelles_demandees: List[str] = []
     franchise_souhaitee: Optional[float] = None
     date_effet: Optional[str] = None

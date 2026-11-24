@@ -945,6 +945,42 @@ def offre_correspond_couverture(nom_offre: str, type_couverture: Optional[str]) 
     return (nom_offre or "").strip().casefold() in {n.casefold() for n in noms}
 
 
+def _meme_formule(a: Optional[str], b: Optional[str]) -> bool:
+    return bool(a and b) and a.strip().casefold() == b.strip().casefold()
+
+
+def selectionner_offres(classees: list, formule_souhaitee: Optional[str] = None, n: int = 5) -> list:
+    """Retient au plus `n` offres déjà classées (meilleure d'abord), sans masquer une formule.
+
+    1. la meilleure offre de la formule nommée par le client, s'il en a nommé une ;
+    2. la meilleure offre de chaque autre formule (Standard, Premium…) ;
+    3. complément jusqu'à `n` selon le classement.
+    Le résultat garde l'ordre du classement. Sans cette règle, une formule bien notée
+    (ex. 5 × « Tous Risques Premium », une par compagnie) occupait toutes les places.
+    """
+    retenues: list = []
+
+    def retenir(o):
+        if len(retenues) < n and all(o is not r for r in retenues):
+            retenues.append(o)
+
+    if formule_souhaitee:
+        for o in classees:
+            if _meme_formule(o.get("nom"), formule_souhaitee):
+                retenir(o)
+                break
+    vues = {(o.get("nom") or "").strip().casefold() for o in retenues}
+    for o in classees:
+        nom = (o.get("nom") or "").strip().casefold()
+        if nom not in vues:
+            vues.add(nom)
+            retenir(o)
+    for o in classees:
+        retenir(o)
+    rang = {id(o): i for i, o in enumerate(classees)}
+    return sorted(retenues, key=lambda o: rang[id(o)])
+
+
 def compute_auto_prime(
     prime_base: float,
     vehicule: Optional[dict] = None,

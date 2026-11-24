@@ -12,7 +12,7 @@ from app.models.schemas import (
 from app.core.dependencies import get_current_user
 from app.services.agent import (
     validate_vehicule_data,
-    compute_voyage_prime, compute_auto_prime, offre_correspond_couverture,
+    compute_voyage_prime, compute_auto_prime, offre_correspond_couverture, selectionner_offres,
     resolve_nb_jours, niveau_from_offre,
     NIVEAU_TARIF_JOUR, NIVEAU_PLAFOND, ZONE_FACTEUR_VOYAGE,
 )
@@ -168,7 +168,9 @@ async def devis_complet(
     offres_docs = await Offre.find(Offre.is_active == True, Offre.type_assurance == "auto").to_list()
     # Seules les offres qui répondent à la couverture demandée sont proposées
     # (table OFFRES_PAR_COUVERTURE) ; sans couverture choisie, tout le catalogue auto.
-    offres_docs = [o for o in offres_docs if offre_correspond_couverture(o.nom, s.type_couverture)]
+    # Une formule nommée par le client est toujours tarifée, même hors de cette table.
+    offres_docs = [o for o in offres_docs if offre_correspond_couverture(o.nom, s.type_couverture)
+                   or (s.formule_souhaitee and o.nom.strip().casefold() == s.formule_souhaitee.strip().casefold())]
     result = []
 
     for offre in offres_docs:
@@ -240,7 +242,8 @@ async def devis_complet(
 
     return {
         "dossier": data.model_dump(),
-        "offres": result[:5],
+        # Au moins la meilleure offre de chaque formule (et de celle nommée par le client).
+        "offres": selectionner_offres(result, s.formule_souhaitee, 5),
         "score_risque": _calcul_score_risque(data),
     }
 

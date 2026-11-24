@@ -372,3 +372,47 @@ def test_tesseract_cmd_de_l_environnement_est_applique(monkeypatch):
 
     _pytesseract()
     assert pytesseract.pytesseract.tesseract_cmd == chemin
+
+
+# ─── Troncature à 5 offres : une formule entière masquée ─────────────────────
+
+async def _offres_tarifees(client, token, souscription) -> list:
+    dossier = {**DOSSIER_AUTO, "souscription": souscription}
+    resp = await client.post(f"{API}/tarification/devis-complet", json=dossier, headers=_h(token))
+    assert resp.status_code == 200
+    return resp.json()["offres"]
+
+
+@pytest.mark.asyncio
+async def test_devis_complet_garde_la_meilleure_offre_de_chaque_formule(client):
+    token, _ = await _nouveau_client(client)
+    # 6 « Premium » très bien notées (une par compagnie) et une « Standard » moins bien notée :
+    # un simple top 5 ne montrerait que des Premium.
+    offres = [await _offre_auto(nom="Tous Risques Premium", prime_min=10.0, nb_garanties=50) for _ in range(6)]
+    offres.append(await _offre_auto(nom="Tous Risques Standard", prime_min=5000.0, nb_garanties=3))
+    try:
+        proposees = await _offres_tarifees(client, token, {"type_couverture": "tous_risques"})
+        noms = [o["nom"] for o in proposees]
+        assert len(proposees) == 5
+        assert "Tous Risques Premium" in noms and "Tous Risques Standard" in noms
+        scores = [o["score_qualite_prix"] for o in proposees]
+        assert scores == sorted(scores, reverse=True)       # l'ordre du classement est conservé
+    finally:
+        for o in offres:
+            o.is_active = False
+            await o.save()
+
+
+@pytest.mark.asyncio
+async def test_devis_complet_propose_la_formule_nommee_par_le_client(client):
+    token, _ = await _nouveau_client(client)
+    offres = [await _offre_auto(nom="Tous Risques Premium", prime_min=10.0, nb_garanties=50) for _ in range(6)]
+    offres.append(await _offre_auto(nom="RC + Vol + Incendie", prime_min=5000.0, nb_garanties=3))
+    try:
+        proposees = await _offres_tarifees(client, token, {"type_couverture": "tous_risques",
+                                                           "formule_souhaitee": "RC + Vol + Incendie"})
+        assert "RC + Vol + Incendie" in [o["nom"] for o in proposees]
+    finally:
+        for o in offres:
+            o.is_active = False
+            await o.save()
