@@ -25,12 +25,9 @@ aiohttp==3.9.5
 # Scheduler
 apscheduler==3.10.4
 
-# OCR — Pass 1 : Gemini Flash via httpx (pas de dépendance supplémentaire)
-#          Pass 2 : EasyOCR
-#          Pass 3 : Gemini texte brut (fallback, pas de dépendance supplémentaire)
+# OCR 100 % local (app/services/ocr_service.py) : OpenCV + Tesseract, aucun appel réseau
 Pillow==10.3.0
 numpy>=1.21.0,<2.0.0
-easyocr==1.7.1
 opencv-python-headless==4.10.0.84
 # Tesseract local (app/services/ocr_service.py) : binaire système requis, langues fra + ara ;
 # chemin du binaire via TESSERACT_CMD dans .env s'il n'est pas dans le PATH.
