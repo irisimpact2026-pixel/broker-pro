@@ -167,3 +167,72 @@ async def test_devis_complet_ne_propose_que_les_offres_de_la_couverture_demandee
         for o in offres:
             o.is_active = False
             await o.save()
+
+
+# ─── Bug 3 : CIN écrite dans le profil avant validation humaine ──────────────
+
+OCR_CIN = {"cin_numero": "08412736", "nom": "GHARBI", "prenom": "AMINE", "date_naissance": "14/05/1992"}
+
+
+async def _token_conseiller(client) -> str:
+    from app.core.security import hash_password
+    email = f"conseiller.{uuid.uuid4().hex[:8]}@example.com"
+    await User(email=email, password_hash=hash_password(MDP), prenom="Conseil", nom="N6",
+               role="conseiller", kyc_status="verified", cin_valide=True).insert()
+    return (await client.post(f"{API}/auth/login", json={"email": email, "password": MDP})).json()["access_token"]
+
+
+@pytest.fixture
+def ocr_simule(monkeypatch, tmp_path):
+    """OCR et classification déterministes (sans Tesseract ni LLM), fichiers dans tmp_path."""
+    from app.api.v1 import pieces_jointes
+    from app.core.config import settings
+
+    async def extraire(_recto, _verso=None):
+        return dict(OCR_CIN)
+
+    async def classer(_contenu):
+        return "cin"
+
+    monkeypatch.setitem(pieces_jointes.TYPE_DOC_MAP, "cin", extraire)
+    monkeypatch.setattr(pieces_jointes, "classify_document", classer)
+    monkeypatch.setattr(settings, "UPLOAD_DIR", str(tmp_path))
+
+
+async def _deposer_cin(client, token) -> str:
+    resp = await client.post(f"{API}/pieces-jointes/upload", headers=_h(token), data={"type_document": "cin"},
+                             files={"file": ("cin.png", b"\x89PNG\r\n\x1a\n" + b"0" * 64, "image/png")})
+    assert resp.status_code == 200
+    assert resp.json()["ocr_extrait"]["cin_numero"] == OCR_CIN["cin_numero"]   # suggestion conservée
+    return resp.json()["id"]
+
+
+@pytest.mark.asyncio
+async def test_upload_cin_n_ecrit_rien_dans_le_profil_avant_valider(client, ocr_simule):
+    token, client_id = await _nouveau_client(client)
+    piece_id = await _deposer_cin(client, token)
+
+    profil = await User.get(client_id)
+    assert profil.cin_numero is None
+    assert not profil.cin_valide
+
+    resp = await client.put(f"{API}/pieces-jointes/{piece_id}/valider", headers=_h(await _token_conseiller(client)))
+    assert resp.status_code == 200
+    profil = await User.get(client_id)
+    assert profil.cin_numero == OCR_CIN["cin_numero"]
+    assert profil.nom == OCR_CIN["nom"]
+
+
+@pytest.mark.asyncio
+async def test_upload_cin_n_ecrit_rien_dans_le_profil_avant_decision_kyc(client, admin_token, ocr_simule):
+    token, client_id = await _nouveau_client(client)
+    await _deposer_cin(client, token)
+    assert (await User.get(client_id)).cin_numero is None
+
+    # Admin : /auth/register rattache le client au premier conseiller existant.
+    resp = await client.put(f"{API}/users/{client_id}/kyc", json={"decision": "verified"},
+                            headers=_h(admin_token))
+    assert resp.status_code == 200
+    profil = await User.get(client_id)
+    assert profil.cin_numero == OCR_CIN["cin_numero"]
+    assert profil.cin_valide

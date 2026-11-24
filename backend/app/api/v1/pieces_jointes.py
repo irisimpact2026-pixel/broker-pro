@@ -30,6 +30,34 @@ TYPE_DOC_MAP = {
 }
 
 
+async def appliquer_identite_cin(client: User, ocr: Dict[str, Any]) -> None:
+    """Écrit dans le profil les données d'identité d'une CIN confirmée par un humain.
+
+    Seul point d'écriture de données OCR dans le profil : appelé par /valider, /ocr
+    et la décision KYC « verified » — jamais à l'upload."""
+    ocr = {k: v for k, v in (ocr or {}).items() if not str(k).startswith("_") and v not in (None, "", [])}
+    profile_updates: Dict[str, Any] = {"updated_at": datetime.utcnow()}
+    if ocr.get("cin_numero"):
+        profile_updates["cin_numero"] = ocr["cin_numero"]
+        profile_updates["cin_valide"] = True
+    for champ in ("nom", "prenom", "adresse"):
+        if ocr.get(champ):
+            profile_updates[champ] = ocr[champ]
+    if ocr.get("date_naissance"):
+        raw_date = ocr["date_naissance"]
+        if isinstance(raw_date, str):
+            for fmt in ("%d/%m/%Y", "%Y-%m-%d", "%d-%m-%Y"):
+                try:
+                    profile_updates["date_naissance"] = datetime.strptime(raw_date, fmt)
+                    break
+                except ValueError:
+                    continue
+        else:
+            profile_updates["date_naissance"] = raw_date
+    if len(profile_updates) > 1:
+        await client.set(profile_updates)
+
+
 @router.post("/upload")
 async def upload_document(
     type_document: str = Form(...),
@@ -132,15 +160,10 @@ async def upload_document(
     )
     await piece.insert()
 
-    # Mise à jour automatique du profil si CIN détectée
-    if type_document == "cin" and ocr_data and ocr_data.get("cin_numero"):
-        await current_user.set({
-            "cin_numero": ocr_data["cin_numero"],
-            "updated_at": datetime.utcnow(),
-        })
-        # Avancer workflow à étape 3
-        if current_user.workflow_step < 3:
-            await current_user.set({"workflow_step": 3, "updated_at": datetime.utcnow()})
+    # Les données OCR restent des suggestions attachées à la pièce : rien n'est écrit
+    # dans le profil avant une validation humaine (/valider, /ocr ou décision KYC).
+    if type_document == "cin" and current_user.workflow_step < 3:
+        await current_user.set({"workflow_step": 3, "updated_at": datetime.utcnow()})
 
     return {
         "id": str(piece.id),
@@ -207,6 +230,11 @@ async def valider_piece(
     if not piece:
         raise HTTPException(status_code=404, detail="Document introuvable")
     await piece.set({"valide": True})
+    # Validation humaine : les données lues sur la CIN deviennent celles du profil.
+    if piece.type_document == "cin":
+        client = await User.get(piece.user_id)
+        if client:
+            await appliquer_identite_cin(client, piece.ocr_extrait or {})
     return {"message": "Document validé", "id": piece_id}
 
 
@@ -233,33 +261,11 @@ async def update_ocr(
         "valide": True,
     })
 
-    # Mise à jour automatique du profil client si CIN
+    # Mise à jour du profil client si CIN (le conseiller vient de confirmer les données)
     if piece.type_document == "cin":
         client = await User.get(piece.user_id)
         if client:
-            profile_updates: Dict[str, Any] = {"updated_at": datetime.utcnow()}
-            if ocr_clean.get("cin_numero"):
-                profile_updates["cin_numero"] = ocr_clean["cin_numero"]
-                profile_updates["cin_valide"] = True
-            if ocr_clean.get("nom"):
-                profile_updates["nom"] = ocr_clean["nom"]
-            if ocr_clean.get("prenom"):
-                profile_updates["prenom"] = ocr_clean["prenom"]
-            if ocr_clean.get("adresse"):
-                profile_updates["adresse"] = ocr_clean["adresse"]
-            if ocr_clean.get("date_naissance"):
-                raw_date = ocr_clean["date_naissance"]
-                if isinstance(raw_date, str):
-                    for fmt in ("%d/%m/%Y", "%Y-%m-%d", "%d-%m-%Y"):
-                        try:
-                            profile_updates["date_naissance"] = datetime.strptime(raw_date, fmt)
-                            break
-                        except ValueError:
-                            continue
-                else:
-                    profile_updates["date_naissance"] = raw_date
-            if len(profile_updates) > 1:
-                await client.set(profile_updates)
+            await appliquer_identite_cin(client, ocr_clean)
 
     return {
         "message": "OCR mis à jour et document validé",

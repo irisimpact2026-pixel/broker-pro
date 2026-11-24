@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException, status, Depends, Query
 from pydantic import BaseModel, EmailStr
 from beanie import PydanticObjectId
 
-from app.models.schemas import User
+from app.models.schemas import PieceJointe, User
 from app.core.dependencies import get_current_user, require_admin, require_conseiller_or_admin
 
 router = APIRouter()
@@ -185,6 +185,19 @@ async def set_kyc_decision(
         updates["cin_valide"] = False
 
     await client.set(updates)
+
+    # KYC validé par un humain : la CIN déposée (pièce validée de préférence) devient
+    # l'identité du profil, si aucune n'y a encore été confirmée.
+    if body.decision == "verified" and not client.cin_numero:
+        from app.api.v1.pieces_jointes import appliquer_identite_cin
+        cins = await PieceJointe.find(
+            PieceJointe.user_id == client.id, PieceJointe.type_document == "cin",
+        ).sort("-created_at").to_list()
+        cins = [p for p in cins if (p.ocr_extrait or {}).get("cin_numero")]
+        piece = next((p for p in cins if p.valide), None) or (cins[0] if cins else None)
+        if piece:
+            await appliquer_identite_cin(client, piece.ocr_extrait)
+
     return {
         "message": f"KYC {body.decision} pour {client.prenom} {client.nom}",
         "kyc_status": body.decision,
