@@ -1,7 +1,7 @@
 # Rapport d'évaluation — BrokerPro IA
 
-- Date : 2026-11-21T12:13:23+01:00
-- Commit : `49f72f3`
+- Date : 2026-11-24T12:47:29+01:00
+- Commit : `a619e94`
 - Split évalué : `test`
 - Modèle LLM configuré : `meta-llama/llama-3.1-8b-instruct`
 - Python 3.11.9 — Windows-10-10.0.26300-SP0
