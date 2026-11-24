@@ -308,3 +308,44 @@ async def test_sans_marqueur_de_modification_une_donnee_auto_n_est_pas_ecrasee(c
     r = await _dire(client, token, "Je voudrais assurer ma Renault Clio 2018, essence, 6 chevaux.")
     r = await _dire(client, token, "Mon voisin a une voiture de 2021.", r["conversation_id"])
     assert r["contexte_collecte"]["vehicule"]["annee_fabrication"] == 2018
+
+
+# ─── Bug 6 : seconde échéance pour une prime déjà payée ──────────────────────
+
+async def _echeances(contrat_id: str) -> list:
+    from app.models.schemas import Paiement
+    from beanie import PydanticObjectId
+    return await Paiement.find(Paiement.contrat_id == PydanticObjectId(contrat_id)).to_list()
+
+
+@pytest.mark.asyncio
+async def test_signer_conseiller_ne_cree_pas_d_echeance_si_la_prime_est_payee(client, admin_token):
+    token, client_id = await _nouveau_client(client)
+    await client.put(f"{API}/users/{client_id}/kyc", json={"decision": "verified"}, headers=_h(admin_token))
+    contrat_id = await _devis_signe_par_le_client(client, token)
+    prime = (await client.get(f"{API}/contrats/{contrat_id}", headers=_h(token))).json()["prime_annuelle"]
+
+    resp = await client.post(f"{API}/paiements", headers=_h(admin_token), json={
+        "contrat_id": contrat_id, "montant": prime, "date_echeance": "2027-01-01T00:00:00"})
+    assert resp.status_code == 201
+    resp = await client.put(f"{API}/paiements/{resp.json()['id']}/confirmer", headers=_h(admin_token),
+                            json={"mode_paiement": "virement"})
+    assert resp.status_code == 200
+
+    resp = await client.put(f"{API}/contrats/{contrat_id}/signer-conseiller", headers=_h(admin_token))
+    assert resp.status_code == 200
+    echeances = await _echeances(contrat_id)
+    assert [(p.montant, p.statut) for p in echeances] == [(prime, "paye")]
+
+
+@pytest.mark.asyncio
+async def test_signer_conseiller_cree_l_echeance_si_rien_n_est_paye(client, admin_token):
+    token, client_id = await _nouveau_client(client)
+    await client.put(f"{API}/users/{client_id}/kyc", json={"decision": "verified"}, headers=_h(admin_token))
+    contrat_id = await _devis_signe_par_le_client(client, token)
+    prime = (await client.get(f"{API}/contrats/{contrat_id}", headers=_h(token))).json()["prime_annuelle"]
+
+    resp = await client.put(f"{API}/contrats/{contrat_id}/signer-conseiller", headers=_h(admin_token))
+    assert resp.status_code == 200
+    echeances = await _echeances(contrat_id)
+    assert [(p.montant, p.statut) for p in echeances] == [(prime, "en_attente")]

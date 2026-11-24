@@ -335,15 +335,19 @@ async def signer_conseiller(
         client = await User.get(contrat.client_id)
         if client and client.workflow_step < 8:
             await client.set({"workflow_step": 8, "updated_at": datetime.utcnow()})
-        # Créer l'échéance de paiement annuelle
-        paiement = Paiement(
-            client_id=contrat.client_id,
-            contrat_id=contrat.id,
-            montant=contrat.prime_annuelle,
-            date_echeance=contrat.date_debut + timedelta(days=30),
-            statut="en_attente",
-        )
-        await paiement.insert()
+        # Échéance de paiement : seulement pour la part de prime ni payée ni déjà
+        # attendue (sinon le client verrait une seconde échéance pour une prime réglée).
+        existants = await Paiement.find(Paiement.contrat_id == contrat.id).to_list()
+        couvert = sum(p.montant for p in existants if p.statut in ("paye", "en_attente", "retard"))
+        reste = round(contrat.prime_annuelle - couvert, 2)
+        if reste > 0:
+            await Paiement(
+                client_id=contrat.client_id,
+                contrat_id=contrat.id,
+                montant=reste,
+                date_echeance=contrat.date_debut + timedelta(days=30),
+                statut="en_attente",
+            ).insert()
 
     await contrat.set(updates)
     return _serialize(contrat)
