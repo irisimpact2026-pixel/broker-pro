@@ -228,6 +228,13 @@ Types d'offres générés (× 5 compagnies) :
 | Tous Risques Premium | 1 200 – 2 000 DT |
 | RC + Vol + Incendie | 600 – 900 DT |
 
+Ces fourchettes sont la grille de référence (`OFFRES_TEMPLATES`). Pour que le comparatif ait
+un sens, chaque compagnie de démonstration y applique son propre coefficient fictif
+(`FACTEURS_PRIME` dans `scripts/seed_atlas.py` : de 0,88 pour GAT à 1,08 pour Star) : une
+même formule n'a donc pas le même prix d'une compagnie à l'autre. Le seed ne modifie pas
+les offres déjà présentes en base. L'évaluation N6 (`eval/runners/run_parcours.py`) utilise
+la grille de référence sans coefficient.
+
 ## Tests
 
 ```bash

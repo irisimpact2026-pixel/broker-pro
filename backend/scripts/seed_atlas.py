@@ -100,6 +100,24 @@ OFFRES_TEMPLATES = [
     },
 ]
 
+# Catalogue de DÉMONSTRATION : coefficient de prix propre à chaque compagnie, pour qu'une même
+# formule n'ait pas le même prix partout et que le comparatif ait un sens. Valeurs fictives.
+# OFFRES_TEMPLATES reste la grille de référence (inchangée) : l'évaluation N6
+# (eval/runners/run_parcours.py) construit sa base de test à partir d'elle, sans ces coefficients.
+FACTEURS_PRIME = {"STAR": 1.08, "COMAR": 1.00, "MAGHREBIA": 0.93, "GAT": 0.88, "BIAT": 1.04}
+
+
+def primes_offre(code_compagnie: str, tmpl: dict) -> dict:
+    """Primes d'une offre de démonstration pour une compagnie (coefficient FACTEURS_PRIME)."""
+    f = FACTEURS_PRIME.get(code_compagnie, 1.0)
+    arrondi = lambda x: round(x * f / 5) * 5          # primes annuelles arrondies à 5 DT
+    return {
+        "prime_annuelle_min": float(arrondi(tmpl["prime_min"])),
+        "prime_annuelle_max": float(arrondi(tmpl["prime_max"])),
+        "tarif_jour": round(tmpl["tarif_jour"] * f * 2) / 2 if tmpl.get("tarif_jour") else None,
+    }
+
+
 DEMO_USERS = [
     {
         "email": "admin@brokerpro.tn",
@@ -193,10 +211,8 @@ async def main():
                 type_assurance=tmpl["type_assurance"],
                 description=tmpl["description"],
                 garanties=tmpl["garanties"],
-                prime_annuelle_min=tmpl["prime_min"],
-                prime_annuelle_max=tmpl["prime_max"],
+                **primes_offre(code, tmpl),
                 franchise=tmpl["franchise"],
-                tarif_jour=tmpl.get("tarif_jour"),
                 niveau=tmpl.get("niveau"),
                 documents_requis=tmpl["documents_requis"],
                 conformite_dda=True,
