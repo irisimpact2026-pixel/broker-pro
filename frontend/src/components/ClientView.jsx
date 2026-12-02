@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { chatAPI } from '../api/index'
+import { appliquerContexteServeur, champsModifies } from '../utils/synchroDossier.mjs'
 import { Spinner } from './UI'
 import DocumentsPopup from './DocumentsPopup'
 import SuiviPopup from './SuiviPopup'
@@ -204,38 +205,6 @@ function applyOcr(type, ocrData, prev) {
   return next
 }
 
-const CONDUCTEUR_SENTINELS = [null, undefined, 0, 1.0, 'aucun', 'B', false]
-
-function mergeContexteIntoDevis(prev, contexte) {
-  if (!contexte) return prev
-  const next = {
-    vehicule: { ...prev.vehicule },
-    client: { ...prev.client },
-    conducteur_principal: { ...prev.conducteur_principal },
-    conducteurs_secondaires: prev.conducteurs_secondaires,
-    souscription: { ...prev.souscription },
-  }
-  const v = contexte.vehicule || {}
-  Object.entries(v).forEach(([k, val]) => {
-    if (val !== null && val !== undefined && !next.vehicule[k]) next.vehicule[k] = val
-  })
-  const cp = contexte.conducteur_principal || {}
-  Object.entries(cp).forEach(([k, val]) => {
-    if (val !== null && val !== undefined && CONDUCTEUR_SENTINELS.includes(next.conducteur_principal[k]))
-      next.conducteur_principal[k] = val
-  })
-  const so = contexte.souscription || {}
-  Object.entries(so).forEach(([k, val]) => {
-    if (val === null || val === undefined) return
-    if (Array.isArray(val)) {
-      if (!(next.souscription[k] || []).length) next.souscription[k] = val
-    } else if (!next.souscription[k]) {
-      next.souscription[k] = val
-    }
-  })
-  return next
-}
-
 function buildEmptyDemandeDevis(user) {
   return {
     vehicule: {
@@ -316,25 +285,6 @@ function buildEmptyDemandeVoyage(user) {
   }
 }
 
-function mergeContexteIntoVoyage(prev, contexte) {
-  if (!contexte) return prev
-  const next = {
-    voyage: { ...prev.voyage },
-    client: { ...prev.client },
-    souscription: { ...prev.souscription },
-  }
-  const vy = contexte.voyage || {}
-  Object.entries(vy).forEach(([k, val]) => {
-    if (val !== null && val !== undefined && !next.voyage[k]) next.voyage[k] = val
-  })
-  const so = contexte.souscription || {}
-  if (so.niveau_couverture && !next.souscription.niveau_couverture)
-    next.souscription.niveau_couverture = so.niveau_couverture
-  if (Array.isArray(so.options) && so.options.length && !(next.souscription.options || []).length)
-    next.souscription.options = so.options
-  return next
-}
-
 export default function ClientView() {
   const { user } = useAuth()
   const [messages, setMessages] = useState([WELCOME_MSG])
@@ -350,6 +300,9 @@ export default function ClientView() {
   const [demandeVoyage, setDemandeVoyage] = useState(() => buildEmptyDemandeVoyage(user))
   const [ocrToast, setOcrToast] = useState(null)
   const messagesEndRef = useRef(null)
+  // Dernier état du formulaire synchronisé avec le dossier du serveur (voir synchroDossier.mjs)
+  const syncDevis = useRef(demandeDevis)
+  const syncVoyage = useRef(demandeVoyage)
   const inputRef = useRef(null)
 
   useEffect(() => {
@@ -363,12 +316,18 @@ export default function ClientView() {
     setShowQuick(false)
     setMessages((prev) => [...prev, { role: 'user', content: msg }])
     setLoading(true)
-    const contexte = opts.contexte || (produit === 'voyage' ? demandeVoyage : demandeDevis)
+    // Seuls les champs saisis depuis la dernière synchronisation partent avec le message :
+    // une valeur périmée du formulaire n'écrase jamais une correction faite dans le chat.
+    const contexte = opts.contexte || (produit === 'voyage'
+      ? champsModifies(demandeVoyage, syncVoyage.current)
+      : champsModifies(demandeDevis, syncDevis.current))
     try {
       const { data } = await chatAPI.send({
         message: msg,
         conversation_id: conversationId,
         contexte_devis: contexte,
+        // Offre cliquée dans un formulaire : le devis porte sur cette compagnie et cette formule.
+        ...(opts.offreId ? { offre_id: opts.offreId } : {}),
       })
       setConversationId(data.conversation_id)
       setMessages((prev) => [...prev, {
@@ -384,9 +343,10 @@ export default function ClientView() {
       // Mise à jour du dossier depuis l'extraction du message
       if (data.contexte_collecte) {
         if (detecte === 'voyage') {
-          setDemandeVoyage((prev) => mergeContexteIntoVoyage(prev, data.contexte_collecte))
+          // Le dossier du serveur intègre le dernier message : c'est la donnée la plus récente.
+          setDemandeVoyage((prev) => (syncVoyage.current = appliquerContexteServeur(prev, data.contexte_collecte)))
         } else {
-          setDemandeDevis((prev) => mergeContexteIntoDevis(prev, data.contexte_collecte))
+          setDemandeDevis((prev) => (syncDevis.current = appliquerContexteServeur(prev, data.contexte_collecte)))
         }
       }
     } catch {
@@ -410,16 +370,16 @@ export default function ClientView() {
 
   const handleOffreSelected = (offre) => {
     const couvertureLabel = { tous_risques: 'Tous Risques', tiers_etendu: 'Tiers Étendu', tiers_simple: 'Tiers Simple' }
-    const msg = `Je prends le ${offre.nom} — ${offre.prime_estimee} DT/an (${couvertureLabel[offre.couverture] || offre.couverture})`
-    send(msg)
+    const msg = `Je prends le ${offre.nom} de ${offre.compagnie} — ${offre.prime_estimee} DT/an (${couvertureLabel[offre.couverture] || offre.couverture})`
+    send(msg, { offreId: offre.offre_id })
   }
 
   const handleOffreVoyageSelected = (offre, dossier) => {
     const niveauLabel = { essentiel: 'Essentiel', confort: 'Confort', premium: 'Premium' }
-    const msg = `Je prends le ${offre.nom} — ${offre.prime_estimee} DT (${niveauLabel[offre.niveau] || offre.niveau})`
+    const msg = `Je prends le ${offre.nom} de ${offre.compagnie} — ${offre.prime_estimee} DT (${niveauLabel[offre.niveau] || offre.niveau})`
     setProduit('voyage')
     // Dossier construit par FormulaireDevisVoyage (dossierDevisVoyage) : durée comprise.
-    send(msg, { contexte: dossier || demandeVoyage })
+    send(msg, { contexte: dossier || demandeVoyage, offreId: offre.offre_id })
   }
 
   const handleKey = (e) => {

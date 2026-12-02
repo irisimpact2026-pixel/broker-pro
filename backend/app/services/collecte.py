@@ -274,3 +274,23 @@ def _extract_voyage_from_message(message: str, now: Optional[datetime] = None) -
             pass
 
     return {"voyage": voyage, "souscription": souscription}
+
+
+def fusionner_contexte(collecte: Optional[Dict], formulaire: Optional[Dict]) -> Dict:
+    """Applique au dossier collecté les champs envoyés par le formulaire (contexte_devis).
+
+    Le formulaire n'envoie que les champs modifiés par l'utilisateur depuis sa dernière
+    synchronisation : ils sont plus récents que la collecte et la remplacent, champ par
+    champ. Une valeur vide (None, "") est ignorée : elle n'efface pas une donnée collectée
+    (ex. « Clio 2019, pas 2018 » corrigé dans le chat), et une section partielle ne remplace
+    pas la section entière.
+    """
+    resultat = dict(collecte or {})
+    for section, valeur in (formulaire or {}).items():
+        if isinstance(valeur, dict):
+            base = dict(resultat.get(section) or {}) if isinstance(resultat.get(section), dict) else {}
+            base.update({k: v for k, v in valeur.items() if v is not None and v != ""})
+            resultat[section] = base
+        elif valeur is not None and valeur != "":
+            resultat[section] = valeur
+    return resultat

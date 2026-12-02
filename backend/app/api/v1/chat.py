@@ -2,7 +2,7 @@
 Endpoint chat IA — orchestrateur des 6 agents BrokerPro.
 """
 from datetime import datetime, timedelta
-from typing import Optional
+from typing import List, Optional
 from fastapi import APIRouter, HTTPException, Depends
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
@@ -22,7 +22,9 @@ from app.services.agent import (
     build_fiche_conseil,
 )
 from app.services.chaine import filtre_entree, filtres_sortie
-from app.services.collecte import est_modification_explicite, fusionner, retirer_anciennes_valeurs
+from app.services.collecte import (
+    est_modification_explicite, fusionner, fusionner_contexte, retirer_anciennes_valeurs,
+)
 
 
 # ─── Extraction structurée depuis les messages ────────────────────────────────
@@ -269,6 +271,7 @@ class MessageRequest(BaseModel):
     message: str
     conversation_id: Optional[str] = None
     contexte_devis: Optional[dict] = None  # DemandeDevis partiel depuis le formulaire frontend
+    offre_id: Optional[str] = None         # offre cliquée dans un formulaire (« Je prends cette offre »)
 
 
 # ─── Détection et exécution de souscription ──────────────────────────────────
@@ -314,21 +317,70 @@ def _parse_date(value) -> Optional[datetime]:
         return None
 
 
+def _norm_offre(texte: str) -> str:
+    texte = unicodedata.normalize("NFKD", (texte or "").lower())
+    texte = "".join(c for c in texte if not unicodedata.combining(c))
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9+]+", " ", texte)).strip()
+
+
+def _mentionne(message_norm: str, terme: str) -> bool:
+    terme = _norm_offre(terme)
+    return bool(terme) and re.search(rf"(?<![a-z0-9]){re.escape(terme)}(?![a-z0-9])", message_norm) is not None
+
+
+def _alias_compagnie(c: Compagnie) -> List[str]:
+    """Façons de nommer une compagnie : nom complet, code, partie avant « — », mot distinctif."""
+    noms = {c.nom, c.code, c.nom.split("—")[0]}
+    mots = [m for m in _norm_offre(c.nom).split() if m not in ("assurances", "assurance", "compagnie", "de", "d")]
+    if mots:
+        noms.add(mots[0])
+    return [n for n in noms if n and len(_norm_offre(n)) >= 3]
+
+
+async def _resoudre_offre_choisie(message: str, history: list, candidates: list, offres: list,
+                                  offre_id: Optional[str] = None):
+    """Offre sur laquelle porte le devis : compagnie ET formule choisies par le client.
+
+    1. offre cliquée dans un formulaire (`offre_id`) ;
+    2. formule (nom complet du catalogue) et compagnie (nom ou code) citées dans le message ;
+    3. repli historique : mot-clé de formule dans le message ou l'historique, première offre.
+    """
+    if offre_id:
+        for o in offres:
+            if str(o.id) == str(offre_id):
+                return o
+    msg = _norm_offre(message)
+    formules = sorted({o.nom for o in candidates}, key=len, reverse=True)
+    formule = next((f for f in formules if _mentionne(msg, f)), None)
+    compagnies = await Compagnie.find_all().to_list()
+    compagnie = next((c for c in compagnies if any(_mentionne(msg, a) for a in _alias_compagnie(c))), None)
+    pool = [o for o in candidates if compagnie is None or o.compagnie_id == compagnie.id]
+    if formule:
+        pool = [o for o in pool if o.nom == formule]
+    else:
+        # Formule désignée par un mot-clé (« la Standard de COMAR »), dans le message
+        # puis dans l'historique ; repli historique si rien n'est désigné.
+        indice = _extract_offer_name_from_text(message) or _find_offer_in_history(history)
+        if indice:
+            pool = [o for o in pool if indice.lower() in o.nom.lower()] or pool
+    return pool[0] if pool else candidates[0]
+
+
 async def _handle_subscription(
     user: User,
     message: str,
     history: list,
     contexte: Optional[dict] = None,
+    offre_id: Optional[str] = None,
 ) -> Optional[dict]:
-    """Si le message est une confirmation de souscription, crée le devis et renvoie les infos."""
+    """Si le message est une confirmation de souscription, crée le devis et renvoie les infos.
+
+    `offre_id` : offre cliquée dans un formulaire (compagnie + formule exactes)."""
     if not SUBSCRIPTION_PATTERNS.search(message):
         return None
 
     contexte = contexte or {}
     produit = contexte.get("type_produit", "auto")
-
-    # Offre choisie : d'abord dans le message, sinon dans l'historique
-    offer_hint = _extract_offer_name_from_text(message) or _find_offer_in_history(history)
 
     # Charger le catalogue actif
     offres = await Offre.find(Offre.is_active == True).to_list()
@@ -338,24 +390,16 @@ async def _handle_subscription(
     # Restreindre les candidates au produit détecté (auto vs voyage)
     candidates = [o for o in offres if o.type_assurance == produit] or offres
 
-    offre = None
-    if offer_hint:
-        for o in candidates:
-            if offer_hint.lower() in o.nom.lower():
-                offre = o
-                break
-    if not offre:
-        offre = candidates[0]
+    offre = await _resoudre_offre_choisie(message, history, candidates, offres, offre_id)
+    compagnie_offre = await Compagnie.get(offre.compagnie_id)
+    compagnie_nom = compagnie_offre.nom if compagnie_offre else "?"
 
-    # KYC obligatoire
-    if user.kyc_status != "verified":
-        return {
-            "action": "kyc_required",
-            "message": (
-                "Votre identité n'est pas encore vérifiée. "
-                "Veuillez uploader votre CIN dans la section Documents pour pouvoir souscrire."
-            ),
-        }
+    # Pas de KYC exigé pour le devis (étape 5) : la vérification d'identité intervient
+    # ensuite (étape 6) et reste obligatoire pour la signature (signer-conseiller → 409).
+    rappel_kyc = "" if user.kyc_status == "verified" else (
+        "\nAvant la signature, votre identité devra être vérifiée : déposez votre CIN "
+        "dans la section Documents."
+    )
 
     # Vérifier qu'un devis identique n'existe pas déjà
     existing = await Contrat.find_one(
@@ -441,14 +485,15 @@ async def _handle_subscription(
             "contrat_id": str(contrat.id),
             "numero_contrat": numero,
             "offre_nom": offre.nom,
+            "compagnie": compagnie_nom,
             "prime_annuelle": prime,
             "franchise": offre.franchise,
             "message": (
                 f"Votre devis assurance voyage a été créé avec succès !\n"
                 f"Numéro : {numero}\n"
-                f"Offre : {offre.nom}\n"
+                f"Offre : {offre.nom} — {compagnie_nom}\n"
                 f"Prime : {prime} DT pour le séjour ({nb_jours} jours) | Franchise : {offre.franchise} DT\n\n"
-                f"Rendez-vous dans Mes Contrats pour le signer."
+                f"Rendez-vous dans Mes Contrats pour le signer." + rappel_kyc
             ),
         }
 
@@ -492,14 +537,15 @@ async def _handle_subscription(
         "contrat_id": str(contrat.id),
         "numero_contrat": numero,
         "offre_nom": offre.nom,
+        "compagnie": compagnie_nom,
         "prime_annuelle": prime,
         "franchise": offre.franchise,
         "message": (
             f"Votre devis a été créé avec succès !\n"
             f"Numéro : {numero}\n"
-            f"Offre : {offre.nom}\n"
+            f"Offre : {offre.nom} — {compagnie_nom}\n"
             f"Prime : {prime} DT/an | Franchise : {offre.franchise} DT\n\n"
-            f"Rendez-vous dans Mes Contrats pour le signer."
+            f"Rendez-vous dans Mes Contrats pour le signer." + rappel_kyc
         ),
     }
 
@@ -585,9 +631,10 @@ async def send_message(
 
     # Mise à jour du contexte devis si fourni depuis le formulaire frontend
     if body.contexte_devis:
-        merged = dict(conversation.contexte_collecte)
-        merged.update(body.contexte_devis)
-        conversation.contexte_collecte = merged
+        # Fusion champ par champ : le formulaire n'envoie que ce que l'utilisateur vient de
+        # modifier (plus récent que la collecte) ; une valeur vide n'efface jamais une donnée
+        # collectée, et une section partielle ne remplace pas la section entière.
+        conversation.contexte_collecte = fusionner_contexte(conversation.contexte_collecte, body.contexte_devis)
 
     # Détection du produit d'assurance (auto vs voyage)
     produit = detect_produit(body.message, conversation.contexte_collecte)
@@ -636,7 +683,7 @@ async def send_message(
 
     # ── Vérifier si c'est une intention de souscription ──────────────────────
     action_result = await _handle_subscription(
-        current_user, body.message, history, conversation.contexte_collecte,
+        current_user, body.message, history, conversation.contexte_collecte, body.offre_id,
     )
 
     if action_result:

@@ -430,3 +430,138 @@ async def test_relancer_ocr_relit_le_fichier_sous_upload_dir(client, admin_token
     assert resp.status_code == 200
     assert resp.json()["ocr_status"] == "success", resp.json()["ocr_extrait"]
     assert resp.json()["ocr_extrait"]["cin_numero"] == OCR_CIN["cin_numero"]
+
+
+# ─── B19 : le devis porte sur la compagnie ET la formule choisies ────────────
+
+async def _client_kyc_verifie(client, admin_token) -> str:
+    token, client_id = await _nouveau_client(client)
+    await client.put(f"{API}/users/{client_id}/kyc", json={"decision": "verified"}, headers=_h(admin_token))
+    return token
+
+
+async def _catalogue_concurrent(formules=("Tous Risques Standard", "Tous Risques Premium"), n=3) -> list:
+    """n compagnies proposant les mêmes formules ; renvoie [(compagnie, {formule: offre})]."""
+    catalogue = []
+    for _ in range(n):
+        comp = await _compagnie()
+        offres = {}
+        for f in formules:
+            offres[f] = await Offre(
+                compagnie_id=comp.id, nom=f, type_assurance="auto", description="offre de test B19",
+                garanties=["Responsabilité civile", "Bris de glace"], prime_annuelle_min=500.0,
+                prime_annuelle_max=900.0, franchise=200.0).insert()
+        catalogue.append((comp, offres))
+    return catalogue
+
+
+async def _desactiver(catalogue) -> None:
+    for _, offres in catalogue:
+        for o in offres.values():
+            o.is_active = False
+            await o.save()
+
+
+async def _contrat_du_chat(client, token, reponse) -> dict:
+    assert reponse.get("action_result", {}).get("action") == "devis_cree", reponse.get("response")
+    contrat_id = reponse["action_result"]["contrat_id"]
+    return (await client.get(f"{API}/contrats/{contrat_id}", headers=_h(token))).json()
+
+
+@pytest.mark.asyncio
+async def test_choix_dans_le_formulaire_le_devis_porte_sur_l_offre_cliquee(client, admin_token, llm_simule):
+    token = await _client_kyc_verifie(client, admin_token)
+    catalogue = await _catalogue_concurrent()
+    try:
+        comp, offres = catalogue[2]                      # 3e compagnie : jamais la « première trouvée »
+        cible = offres["Tous Risques Standard"]
+        resp = await client.post(f"{API}/chat/message", headers=_h(token), json={
+            "message": f"Je prends le Tous Risques Standard de {comp.nom} — 700 DT/an (Tous Risques)",
+            "offre_id": str(cible.id)})
+        assert resp.status_code == 200
+        contrat = await _contrat_du_chat(client, token, resp.json())
+        assert contrat["offre_id"] == str(cible.id)
+        assert contrat["compagnie_id"] == str(comp.id)
+    finally:
+        await _desactiver(catalogue)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("gabarit", [
+    "Je prends la Tous Risques Premium de {code}.",
+    "Je prends la premium chez {code}",
+])
+async def test_choix_dans_le_chat_le_devis_porte_sur_la_compagnie_et_la_formule_citees(
+        client, admin_token, llm_simule, gabarit):
+    token = await _client_kyc_verifie(client, admin_token)
+    catalogue = await _catalogue_concurrent()
+    try:
+        comp, offres = catalogue[1]
+        resp = await _dire(client, token, gabarit.format(code=comp.code))
+        contrat = await _contrat_du_chat(client, token, resp)
+        assert contrat["compagnie_id"] == str(comp.id)
+        assert contrat["offre_id"] == str(offres["Tous Risques Premium"].id)
+    finally:
+        await _desactiver(catalogue)
+
+
+# ─── B20 : une correction faite dans le chat n'est pas écrasée par le formulaire ─
+
+async def _dire_avec(client, token, message, conversation_id, contexte_devis) -> dict:
+    resp = await client.post(f"{API}/chat/message", headers=_h(token), json={
+        "message": message, "conversation_id": conversation_id, "contexte_devis": contexte_devis})
+    assert resp.status_code == 200
+    return resp.json()
+
+
+async def _clio_corrigee_en_2019(client, token) -> dict:
+    r = await _dire(client, token, "Je voudrais assurer ma Renault Clio 2018, essence, 6 chevaux. J'ai 29 ans.")
+    r = await _dire(client, token, "Je me suis trompé : c'est une Clio 2019, pas 2018.", r["conversation_id"])
+    assert r["contexte_collecte"]["vehicule"]["annee_fabrication"] == 2019
+    return r
+
+
+@pytest.mark.asyncio
+async def test_le_formulaire_n_ecrase_pas_une_correction_du_chat(client, llm_simule):
+    token, _ = await _nouveau_client(client)
+    r = await _clio_corrigee_en_2019(client, token)
+    # Le formulaire envoie seulement le champ que l'utilisateur vient de saisir (plus récent),
+    # et des champs vides : ni la section ni la correction ne doivent être perdues.
+    r = await _dire_avec(client, token, "Merci.", r["conversation_id"],
+                         {"vehicule": {"valeur_venale": 32000, "annee_fabrication": None, "marque": None},
+                          "conducteur_principal": {"age": None}})
+    v = r["contexte_collecte"]["vehicule"]
+    assert v["annee_fabrication"] == 2019
+    assert v["marque"] == "Renault" and v["valeur_venale"] == 32000
+    assert r["contexte_collecte"]["conducteur_principal"]["age"] == 29
+
+
+@pytest.mark.asyncio
+async def test_une_saisie_du_formulaire_posterieure_a_la_correction_gagne(client, llm_simule):
+    token, _ = await _nouveau_client(client)
+    r = await _clio_corrigee_en_2019(client, token)
+    r = await _dire_avec(client, token, "Merci.", r["conversation_id"], {"vehicule": {"annee_fabrication": 2020}})
+    v = r["contexte_collecte"]["vehicule"]
+    assert v["annee_fabrication"] == 2020                 # donnée la plus récente : la saisie
+    assert v["marque"] == "Renault" and v["puissance_fiscale"] == 6
+
+
+# ─── B21 : le chat produit le devis sans KYC ; la signature reste conditionnée ─
+
+@pytest.mark.asyncio
+async def test_le_chat_cree_le_devis_sans_kyc_mais_la_signature_l_exige(client, admin_token, llm_simule):
+    token, client_id = await _nouveau_client(client)             # KYC non vérifié
+    catalogue = await _catalogue_concurrent(n=1)
+    try:
+        comp, offres = catalogue[0]
+        r = await _dire(client, token, f"Je prends la Tous Risques Standard de {comp.code}.")
+        assert r.get("action_result", {}).get("action") == "devis_cree", r["response"]
+        assert "identité devra être vérifiée" in r["response"]
+        contrat = await _contrat_du_chat(client, token, r)
+        assert contrat["offre_id"] == str(offres["Tous Risques Standard"].id)
+
+        assert (await client.put(f"{API}/contrats/{contrat['id']}/signer-client", headers=_h(token))).status_code == 200
+        resp = await client.put(f"{API}/contrats/{contrat['id']}/signer-conseiller", headers=_h(admin_token))
+        assert resp.status_code == 409                          # KYC obligatoire pour la signature
+    finally:
+        await _desactiver(catalogue)
