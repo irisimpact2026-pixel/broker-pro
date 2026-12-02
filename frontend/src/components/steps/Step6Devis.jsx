@@ -18,7 +18,7 @@ export default function Step5Devis({ sessionData, setSessionData, advanceStep, u
       setLoading(false)
       return
     }
-    // Offre IA sans ID réel → devis simulé (pas de création en base)
+    // Estimation indicative calculée (sans ID réel) → devis simulé (pas de création en base)
     if (!offre.offre_id) {
       const ts = Date.now().toString(36).toUpperCase()
       const fakeNum = `BRK-${new Date().getFullYear()}-${ts}`

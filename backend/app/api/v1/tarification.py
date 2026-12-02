@@ -79,7 +79,7 @@ async def calculer_tarification(
         result = [
             {
                 "offre_id": None,
-                "nom": "Estimation IA — Tous Risques",
+                "nom": "Estimation indicative calculée — Tous Risques",
                 "compagnie": "Calcul automatique",
                 "prime_estimee": round(base * 1.2, 2),
                 "prime_annuelle_min": round(base, 2),
@@ -90,7 +90,7 @@ async def calculer_tarification(
             },
             {
                 "offre_id": None,
-                "nom": "Estimation IA — Tiers Étendu",
+                "nom": "Estimation indicative calculée — Tiers Étendu",
                 "compagnie": "Calcul automatique",
                 "prime_estimee": round(base * 0.8, 2),
                 "prime_annuelle_min": round(base * 0.7, 2),
@@ -101,7 +101,7 @@ async def calculer_tarification(
             },
             {
                 "offre_id": None,
-                "nom": "Estimation IA — Tiers Simple",
+                "nom": "Estimation indicative calculée — Tiers Simple",
                 "compagnie": "Calcul automatique",
                 "prime_estimee": round(base * 0.5, 2),
                 "prime_annuelle_min": round(base * 0.4, 2),
@@ -210,7 +210,7 @@ async def devis_complet(
         result = [
             {
                 "offre_id": None,
-                "nom": "Estimation IA — Tous Risques",
+                "nom": "Estimation indicative calculée — Tous Risques",
                 "compagnie": "Calcul automatique",
                 "prime_estimee": round(base * 1.4, 2),
                 "franchise": s.franchise_souhaitee or 500,
@@ -220,7 +220,7 @@ async def devis_complet(
             },
             {
                 "offre_id": None,
-                "nom": "Estimation IA — Tiers Étendu",
+                "nom": "Estimation indicative calculée — Tiers Étendu",
                 "compagnie": "Calcul automatique",
                 "prime_estimee": round(base * 1.15, 2),
                 "franchise": s.franchise_souhaitee or 300,
@@ -230,7 +230,7 @@ async def devis_complet(
             },
             {
                 "offre_id": None,
-                "nom": "Estimation IA — Tiers Simple",
+                "nom": "Estimation indicative calculée — Tiers Simple",
                 "compagnie": "Calcul automatique",
                 "prime_estimee": round(base * 1.0, 2),
                 "franchise": s.franchise_souhaitee or 200,
@@ -318,7 +318,7 @@ async def tarification_voyage(
             )
             result.append({
                 "offre_id": None,
-                "nom": f"Estimation IA — Voyage {niv.capitalize()}",
+                "nom": f"Estimation indicative calculée — Voyage {niv.capitalize()}",
                 "compagnie": "Calcul automatique",
                 "niveau": niv,
                 "plafond_medical": NIVEAU_PLAFOND.get(niv, ""),
