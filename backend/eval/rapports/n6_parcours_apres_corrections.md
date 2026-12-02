@@ -91,11 +91,19 @@ Aucun cas de référence N3 n'a changé. Le filtre par couverture et la sélecti
 
 ## Bugs ouverts (registre)
 
-Mis à jour après le rapport : **B17** est corrigé par `03df899` (le formulaire voyage envoie le dossier complet ; tests `npm test`) et **B18** par `1d03839` (easyocr retiré). En relisant le chemin voyage du frontend, trois nouveaux points ont été relevés ; ils sont ouverts et non mesurés par N6 :
+Mises à jour après le rapport :
+- **B17** est corrigé par `03df899` : le formulaire voyage envoie le dossier complet.
+- **B18** est corrigé par `1d03839` : easyocr est retiré.
+- **B19, B20 et B21** sont corrigés par `757026e` :
+  - le devis porte sur la compagnie et la formule choisies ;
+  - une correction faite dans le chat n'est plus écrasée par le formulaire, car la donnée la plus récente gagne ;
+  - le chat crée le devis sans KYC, et la signature reste conditionnée au KYC.
 
-- **B19.** Le chat choisit la première offre dont le nom correspond : la compagnie de l'offre cliquée n'est pas transmise.
-- **B20.** Le formulaire ne reprend pas les corrections faites dans le chat et les écrase au message suivant (`contexte_devis`).
-- **B21.** Les composants `steps/` (dont `Step6Devis.jsx`) ne sont importés nulle part. Par ailleurs, le chat exige le KYC pour créer un devis, ce qui contredit B08 (devis avant KYC voulu).
+Tests : 6 tests backend, plus `npm test` côté frontend. Relance des parcours : 6/6 sans écart (`n6_parcours_apres_simule.md`, commit `757026e` et suivants).
+
+Reste ouvert :
+
+- **B22.** Les composants `frontend/src/components/steps/` (dont `Step6Devis.jsx`) ne sont importés nulle part : code mort.
 
 ## Choix de conception à valider
 

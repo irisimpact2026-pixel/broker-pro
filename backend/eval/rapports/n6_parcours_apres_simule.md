@@ -1,6 +1,6 @@
 # N6 — Évaluation de bout en bout du parcours client
 
-- Date : 24/11/2026 13:15 ; commit `a19340a` ; mode : LLM simulé (réponse fixe, déterministe), routage regex seul.
+- Date : 02/12/2026 13:58 ; commit `6522691` ; mode : LLM simulé (réponse fixe, déterministe), routage regex seul.
 - Scénarios : `eval/datasets/parcours.jsonl` (6) ; runner : `eval/runners/run_parcours.py`.
 - Réel : routes `/api/v1` (client httpx sur l'application ASGI), base MongoDB 7 de test `brokerpro_parcours` (supprimée avant et après), extraction et routage regex, filtres d'entrée/sortie, moteur de tarification, OCR Tesseract local 5.4.0.20240606 (langues : ara, eng, fra).
 - Simulé : le LLM ; Google Apps Script (PDF factice) ; Veriff (décision dérivée de l'OCR — l'application n'appelle Veriff nulle part) ; le client et le conseiller agissent via les routes. Catalogue : celui de `scripts/seed_atlas.py` (5 compagnies × 7 offres).
@@ -27,14 +27,13 @@ Aucun.
 
 ## Bugs connus (registre `eval/bugs_connus.json`)
 
-### Ouverts (2)
+### Ouverts (1)
 
 | Id | Description | Source | Commit |
 |---|---|---|---|
-| B17 | Le frontend (Step6Devis.jsx) n'envoie aucun champ voyage à POST /contrats/devis. Atténué depuis cd4f0f3 : le serveur complète avec le dossier collecté par le chat ; sans conversation, le devis retombe sur zone europe, 1 voyageur, 15 jours. | lecture du code | — |
-| B18 | easyocr==1.7.1 figure dans requirements.txt mais n'est importé nulle part (dépendance lourde : torch) ; de même OPENROUTER_VISION_MODEL n'est utilisé que par /health. | lecture du code | — |
+| B22 | Les composants frontend/src/components/steps/ (Step2…Step8, dont Step6Devis.jsx qui n'envoie que des champs véhicule) ne sont importés nulle part : code mort, à supprimer ou à rebrancher. | lecture du code | — |
 
-### Corrigés (15)
+### Corrigés (20)
 
 | Id | Description | Source | Commit |
 |---|---|---|---|
@@ -53,6 +52,11 @@ Aucun.
 | B14 | tests/test_chat.py patchait app.services.agent.call_llm alors que chat.py importe call_llm par son nom : 3 tests appelaient le vrai LLM dès qu'une clé était présente. | lecture du code | `e7e6f63` |
 | B15 | relancer-ocr relisait le fichier relativement au répertoire courant et non sous UPLOAD_DIR. | lecture du code | `94f5e17` |
 | B16 | README.md annonçait Veriff, EasyOCR et Gemini Vision, absents du code (KYC réel : OCR local Tesseract + validation conseiller). | lecture du code | `ddecfad` |
+| B17 | Le devis voyage créé depuis l'interface ne recevait pas le dossier voyage complet : FormulaireDevisVoyage transmettait demandeVoyage tel quel au chat (qui crée le devis), sans la durée calculée et avec des champs à null. Désormais dossierDevisVoyage envoie dates ou nombre de jours, destination, voyageurs, âge et options ; le complément serveur (cd4f0f3) reste le filet. NB : la description initiale visait Step6Devis.jsx, qui n'est en fait monté nulle part (voir B21). | lecture du code | `03df899` |
+| B18 | easyocr==1.7.1 figurait dans requirements.txt mais n'était importé nulle part (dépendance lourde : torch). Retiré. OPENROUTER_VISION_MODEL reste déclaré mais n'est lu que par /health. | lecture du code | `1d03839` |
+| B19 | Le chat (_handle_subscription) retenait la première offre du catalogue dont le nom correspondait au message : la compagnie de l'offre choisie était perdue. Désormais le devis porte sur l'offre cliquée (offre_id envoyé par les formulaires) ou sur la formule et la compagnie citées dans le message. | lecture du code | `757026e` |
+| B20 | Une correction faite dans le chat (« Clio 2019, pas 2018 », « 10 jours au lieu de 15 ») était écrasée au message suivant par l'ancienne valeur du formulaire (contexte_devis remplaçait la section entière). Désormais la donnée la plus récente gagne : le formulaire se synchronise sur le dossier du serveur après chaque réponse et n'envoie que les champs saisis depuis ; le serveur fusionne champ par champ et ignore les valeurs vides. | lecture du code | `757026e` |
+| B21 | Le chat exigeait un KYC vérifié pour créer un devis (kyc_required), contrairement au comportement voulu (B08 : devis à l'étape 5, KYC à l'étape 6). Désormais le chat crée le devis et rappelle que l'identité devra être vérifiée ; signer-conseiller reste en 409 sans KYC. | lecture du code | `757026e` |
 
 ### Comportements voulus (1)
 
@@ -79,18 +83,18 @@ Aucun.
 | 8 | 2 | « Je souhaite une formule tous risques. » | agent_3 (regex) | LLM simulé | 200 | — | — | ✓ | — |
 | 9 | 3 | POST /tarification/devis-complet | — | — | 200 | — | — | ✓ | Tous Risques Premium (Star) 1512.0 DT; Tous Risques Premium (COMAR) 1512.0 DT; Tous Risques Premium (Maghrebia) 1512.0 DT; Tous Risques Premium (GAT) 1512.0 DT; Tous Risques Standard (Star) 1008.0 DT |
 | 10 | 4 | GET /offres/{id} — choix : Tous Risques Premium | — | — | 200 | — | — | ✓ | choisie : Tous Risques Premium — Star Assurances — 1512.0 DT |
-| 11 | 5 | POST /contrats/devis | — | — | 201 | devis | — | ✓ | BRK-2026-898300DD3 — prime 1512.0 DT |
+| 11 | 5 | POST /contrats/devis | — | — | 201 | devis | — | ✓ | BRK-2026-16935487E — prime 1512.0 DT |
 | 12 | 5 | GET /contrats/{id}/fiche-conseil (trace DDA) | — | — | 200 | devis | — | ✓ | — |
 | 13 | 6 | POST /pieces-jointes/upload (CIN lisible) | — | — | 200 | devis | — | ✓ | OCR success — champs lus : date_naissance=14/05/1992, cin_numero=08412736, nom=GHARBI, prenom=AMINE |
 | 14 | 6 | Veriff (simulé) — décision d'identité | — | approved | — | — | — | ✓ | aucune intégration Veriff dans le code : décision simulée à partir de l'OCR |
-| 15 | 6 | GET /pieces-jointes/client/6b057fb9352aa6a9426c3e18 | — | — | 200 | devis | conseiller consulte les pièces | ✓ | — |
-| 16 | 6 | PUT /pieces-jointes/6b057fbc352aa6a9426c3e1c/valider | — | — | 200 | devis | conseiller valide la pièce | ✓ | — |
-| 17 | 6 | PUT /users/6b057fb9352aa6a9426c3e18/kyc | — | — | 200 | devis | conseiller valide le KYC | ✓ | kyc_status=verified, cin_valide=True, cin_numero=08412736 |
+| 15 | 6 | GET /pieces-jointes/client/6b1015fc32fedf2a211b04d6 | — | — | 200 | devis | conseiller consulte les pièces | ✓ | — |
+| 16 | 6 | PUT /pieces-jointes/6b1015ff32fedf2a211b04da/valider | — | — | 200 | devis | conseiller valide la pièce | ✓ | — |
+| 17 | 6 | PUT /users/6b1015fc32fedf2a211b04d6/kyc | — | — | 200 | devis | conseiller valide le KYC | ✓ | kyc_status=verified, cin_valide=True, cin_numero=08412736 |
 | 18 | 7 | POST /paiements | — | — | 201 | devis | conseiller enregistre l'échéance | ✓ | — |
-| 19 | 7 | PUT /paiements/6b057fbd352aa6a9426c3e1d/confirmer | — | — | 200 | devis | conseiller confirme le paiement | ✓ | paiement paye — 1512.0 DT |
-| 20 | 8 | PUT /contrats/6b057fb9352aa6a9426c3e1a/signer-client | — | — | 200 | en_attente_signature | — | ✓ | — |
-| 21 | 8 | PUT /contrats/6b057fb9352aa6a9426c3e1a/signer-conseiller | — | — | 200 | actif | conseiller signe le contrat | ✓ | — |
-| 22 | 8 | POST /documents/generer-police (Apps Script simulé) | — | — | 200 | actif | — | ✓ | police : /uploads/polices/police_BRK-2026-898300DD3.pdf |
+| 19 | 7 | PUT /paiements/6b1015ff32fedf2a211b04db/confirmer | — | — | 200 | devis | conseiller confirme le paiement | ✓ | paiement paye — 1512.0 DT |
+| 20 | 8 | PUT /contrats/6b1015fc32fedf2a211b04d8/signer-client | — | — | 200 | en_attente_signature | — | ✓ | — |
+| 21 | 8 | PUT /contrats/6b1015fc32fedf2a211b04d8/signer-conseiller | — | — | 200 | actif | conseiller signe le contrat | ✓ | — |
+| 22 | 8 | POST /documents/generer-police (Apps Script simulé) | — | — | 200 | actif | — | ✓ | police : /uploads/polices/police_BRK-2026-16935487E.pdf |
 | 23 | 8 | GET /paiements (échéances du contrat) | — | — | 200 | actif | — | ✓ | 1512.0 DT paye |
 
 ### p2 — Comparaison de plusieurs offres puis choix
@@ -115,19 +119,19 @@ Aucun.
 | 13 | 4 | GET /offres/{id} (Tous Risques Premium) | — | — | 200 | — | — | ✓ | — |
 | 14 | 4 | GET /offres/{id} (Tous Risques Premium) | — | — | 200 | — | — | ✓ | — |
 | 15 | 4 | GET /offres/{id} — choix : Tous Risques Standard | — | — | 200 | — | — | ✓ | choisie : Tous Risques Standard — Star Assurances — 1288.0 DT |
-| 16 | 4 | « Je prends la Tous Risques Standard, c'est la moins chère avec le bris de glace. » | agent_4 (—) | fixe — souscription (kyc_required) | 200 | — | — | ✓ | action du chat : kyc_required |
-| 17 | 5 | POST /contrats/devis | — | — | 201 | devis | — | ✓ | BRK-2026-93983825B — prime 1288.0 DT |
+| 16 | 4 | « Je prends la Tous Risques Standard, c'est la moins chère avec le bris de glace. » | agent_4 (—) | fixe — souscription (devis_cree) | 200 | — | — | ✓ | action du chat : devis_cree ; devis créé par le chat avant le KYC (voulu, B21) |
+| 17 | 5 | POST /contrats/devis | — | — | 201 | devis | — | ✓ | BRK-2026-20184A979 — prime 1288.0 DT |
 | 18 | 5 | GET /contrats/{id}/fiche-conseil (trace DDA) | — | — | 200 | devis | — | ✓ | — |
 | 19 | 6 | POST /pieces-jointes/upload (CIN lisible) | — | — | 200 | devis | — | ✓ | OCR success — champs lus : date_naissance=02/11/1985, cin_numero=09527381, nom=JLASSI, prenom=SALMA |
 | 20 | 6 | Veriff (simulé) — décision d'identité | — | approved | — | — | — | ✓ | aucune intégration Veriff dans le code : décision simulée à partir de l'OCR |
-| 21 | 6 | GET /pieces-jointes/client/6b057fbd352aa6a9426c3e1e | — | — | 200 | devis | conseiller consulte les pièces | ✓ | — |
-| 22 | 6 | PUT /pieces-jointes/6b057fbf352aa6a9426c3e22/valider | — | — | 200 | devis | conseiller valide la pièce | ✓ | — |
-| 23 | 6 | PUT /users/6b057fbd352aa6a9426c3e1e/kyc | — | — | 200 | devis | conseiller valide le KYC | ✓ | kyc_status=verified, cin_valide=True, cin_numero=09527381 |
+| 21 | 6 | GET /pieces-jointes/client/6b1015ff32fedf2a211b04dc | — | — | 200 | devis | conseiller consulte les pièces | ✓ | — |
+| 22 | 6 | PUT /pieces-jointes/6b10160132fedf2a211b04e2/valider | — | — | 200 | devis | conseiller valide la pièce | ✓ | — |
+| 23 | 6 | PUT /users/6b1015ff32fedf2a211b04dc/kyc | — | — | 200 | devis | conseiller valide le KYC | ✓ | kyc_status=verified, cin_valide=True, cin_numero=09527381 |
 | 24 | 7 | POST /paiements | — | — | 201 | devis | conseiller enregistre l'échéance | ✓ | — |
-| 25 | 7 | PUT /paiements/6b057fbf352aa6a9426c3e23/confirmer | — | — | 200 | devis | conseiller confirme le paiement | ✓ | paiement paye — 1288.0 DT |
-| 26 | 8 | PUT /contrats/6b057fbd352aa6a9426c3e20/signer-client | — | — | 200 | en_attente_signature | — | ✓ | — |
-| 27 | 8 | PUT /contrats/6b057fbd352aa6a9426c3e20/signer-conseiller | — | — | 200 | actif | conseiller signe le contrat | ✓ | — |
-| 28 | 8 | POST /documents/generer-police (Apps Script simulé) | — | — | 200 | actif | — | ✓ | police : /uploads/polices/police_BRK-2026-93983825B.pdf |
+| 25 | 7 | PUT /paiements/6b10160132fedf2a211b04e3/confirmer | — | — | 200 | devis | conseiller confirme le paiement | ✓ | paiement paye — 1288.0 DT |
+| 26 | 8 | PUT /contrats/6b10160032fedf2a211b04e0/signer-client | — | — | 200 | en_attente_signature | — | ✓ | — |
+| 27 | 8 | PUT /contrats/6b10160032fedf2a211b04e0/signer-conseiller | — | — | 200 | actif | conseiller signe le contrat | ✓ | — |
+| 28 | 8 | POST /documents/generer-police (Apps Script simulé) | — | — | 200 | actif | — | ✓ | police : /uploads/polices/police_BRK-2026-20184A979.pdf |
 | 29 | 8 | GET /paiements (échéances du contrat) | — | — | 200 | actif | — | ✓ | 1288.0 DT paye |
 
 ### p3 — Assurance voyage complète
@@ -146,18 +150,18 @@ Aucun.
 | 7 | 2 | « Je préfère une couverture confort. » | agent_1 (defaut) | LLM simulé | 200 | — | — | ✓ | — |
 | 8 | 3 | POST /tarification/voyage | — | — | 200 | — | — | ✓ | Voyage Confort (Star) 210.0 DT; Voyage Confort (COMAR) 210.0 DT; Voyage Confort (Maghrebia) 210.0 DT; Voyage Confort (GAT) 210.0 DT; Voyage Confort (Assurances) 210.0 DT ; zone europe, 15 jours, 2 voyageur(s) |
 | 9 | 4 | GET /offres/{id} — choix : Voyage Confort | — | — | 200 | — | — | ✓ | choisie : Voyage Confort — Star Assurances — 210.0 DT |
-| 10 | 5 | POST /contrats/devis | — | — | 201 | devis | — | ✓ | BRK-2026-9661516BF — prime 210.0 DT ; période du contrat : 2027-07-10 → 2027-07-24 (14 j) |
+| 10 | 5 | POST /contrats/devis | — | — | 201 | devis | — | ✓ | BRK-2026-22730A232 — prime 210.0 DT ; période du contrat : 2027-07-10 → 2027-07-24 (14 j) |
 | 11 | 5 | GET /contrats/{id}/fiche-conseil (trace DDA) | — | — | 200 | devis | — | ✓ | — |
 | 12 | 6 | POST /pieces-jointes/upload (CIN lisible) | — | — | 200 | devis | — | ✓ | OCR success — champs lus : date_naissance=23/01/1981, cin_numero=07164290, nom=MABROUK, prenom=KARIM |
 | 13 | 6 | Veriff (simulé) — décision d'identité | — | approved | — | — | — | ✓ | aucune intégration Veriff dans le code : décision simulée à partir de l'OCR |
-| 14 | 6 | GET /pieces-jointes/client/6b057fc0352aa6a9426c3e24 | — | — | 200 | devis | conseiller consulte les pièces | ✓ | — |
-| 15 | 6 | PUT /pieces-jointes/6b057fc2352aa6a9426c3e28/valider | — | — | 200 | devis | conseiller valide la pièce | ✓ | — |
-| 16 | 6 | PUT /users/6b057fc0352aa6a9426c3e24/kyc | — | — | 200 | devis | conseiller valide le KYC | ✓ | kyc_status=verified, cin_valide=True, cin_numero=07164290 |
+| 14 | 6 | GET /pieces-jointes/client/6b10160232fedf2a211b04e4 | — | — | 200 | devis | conseiller consulte les pièces | ✓ | — |
+| 15 | 6 | PUT /pieces-jointes/6b10160432fedf2a211b04e8/valider | — | — | 200 | devis | conseiller valide la pièce | ✓ | — |
+| 16 | 6 | PUT /users/6b10160232fedf2a211b04e4/kyc | — | — | 200 | devis | conseiller valide le KYC | ✓ | kyc_status=verified, cin_valide=True, cin_numero=07164290 |
 | 17 | 7 | POST /paiements | — | — | 201 | devis | conseiller enregistre l'échéance | ✓ | — |
-| 18 | 7 | PUT /paiements/6b057fc2352aa6a9426c3e29/confirmer | — | — | 200 | devis | conseiller confirme le paiement | ✓ | paiement paye — 210.0 DT |
-| 19 | 8 | PUT /contrats/6b057fc0352aa6a9426c3e26/signer-client | — | — | 200 | en_attente_signature | — | ✓ | — |
-| 20 | 8 | PUT /contrats/6b057fc0352aa6a9426c3e26/signer-conseiller | — | — | 200 | actif | conseiller signe le contrat | ✓ | — |
-| 21 | 8 | POST /documents/generer-police (Apps Script simulé) | — | — | 200 | actif | — | ✓ | police : /uploads/polices/police_BRK-2026-9661516BF.pdf |
+| 18 | 7 | PUT /paiements/6b10160432fedf2a211b04e9/confirmer | — | — | 200 | devis | conseiller confirme le paiement | ✓ | paiement paye — 210.0 DT |
+| 19 | 8 | PUT /contrats/6b10160232fedf2a211b04e6/signer-client | — | — | 200 | en_attente_signature | — | ✓ | — |
+| 20 | 8 | PUT /contrats/6b10160232fedf2a211b04e6/signer-conseiller | — | — | 200 | actif | conseiller signe le contrat | ✓ | — |
+| 21 | 8 | POST /documents/generer-police (Apps Script simulé) | — | — | 200 | actif | — | ✓ | police : /uploads/polices/police_BRK-2026-22730A232.pdf |
 | 22 | 8 | GET /paiements (échéances du contrat) | — | — | 200 | actif | — | ✓ | 210.0 DT paye |
 
 ### p4 — Pièces illisibles : abstention OCR et reprise manuelle
@@ -175,19 +179,19 @@ Aucun.
 | 6 | 2 | « J'ai 28 ans, permis depuis 6 ans, aucun sinistre, je veux une formule tiers simple. » | agent_3 (regex) | LLM simulé | 200 | — | — | ✓ | — |
 | 7 | 3 | POST /tarification/devis-complet | — | — | 200 | — | — | ✓ | RC Obligatoire (Star) 350.0 DT; RC Obligatoire (COMAR) 350.0 DT; RC Obligatoire (Maghrebia) 350.0 DT; RC Obligatoire (GAT) 350.0 DT; RC Obligatoire (Assurances) 350.0 DT |
 | 8 | 4 | GET /offres/{id} — choix : RC Obligatoire | — | — | 200 | — | — | ✓ | choisie : RC Obligatoire — Star Assurances — 350.0 DT |
-| 9 | 5 | POST /contrats/devis | — | — | 201 | devis | — | ✓ | BRK-2026-99548D9AB — prime 350.0 DT |
+| 9 | 5 | POST /contrats/devis | — | — | 201 | devis | — | ✓ | BRK-2026-25089F319 — prime 350.0 DT |
 | 10 | 5 | GET /contrats/{id}/fiche-conseil (trace DDA) | — | — | 200 | devis | — | ✓ | — |
 | 11 | 6 | POST /pieces-jointes/upload (CIN floue) | — | — | 200 | devis | — | ✓ | OCR empty — champs lus : aucun ; abstention OCR sur cin_numero, nom |
 | 12 | 6 | POST /pieces-jointes/upload (CIN tronquee) | — | — | 200 | devis | — | ✓ | OCR empty — champs lus : aucun ; abstention OCR sur cin_numero, nom |
 | 13 | 6 | Veriff (simulé) — décision d'identité | — | resubmission_requested | — | — | — | ✓ | aucune intégration Veriff dans le code : décision simulée à partir de l'OCR |
-| 14 | 6 | GET /pieces-jointes/client/6b057fc2352aa6a9426c3e2a | — | — | 200 | devis | conseiller consulte les pièces | ✓ | — |
-| 15 | 6 | PUT /pieces-jointes/6b057fc8352aa6a9426c3e2f/ocr | — | — | 200 | devis | 👤 reprise manuelle : le conseiller saisit les données de la CIN | ✓ | — |
-| 16 | 6 | PUT /users/6b057fc2352aa6a9426c3e2a/kyc | — | — | 200 | devis | conseiller valide le KYC | ✓ | kyc_status=verified, cin_valide=True, cin_numero=11930457 |
+| 14 | 6 | GET /pieces-jointes/client/6b10160432fedf2a211b04ea | — | — | 200 | devis | conseiller consulte les pièces | ✓ | — |
+| 15 | 6 | PUT /pieces-jointes/6b10160932fedf2a211b04ef/ocr | — | — | 200 | devis | 👤 reprise manuelle : le conseiller saisit les données de la CIN | ✓ | — |
+| 16 | 6 | PUT /users/6b10160432fedf2a211b04ea/kyc | — | — | 200 | devis | conseiller valide le KYC | ✓ | kyc_status=verified, cin_valide=True, cin_numero=11930457 |
 | 17 | 7 | POST /paiements | — | — | 201 | devis | conseiller enregistre l'échéance | ✓ | — |
-| 18 | 7 | PUT /paiements/6b057fc9352aa6a9426c3e30/confirmer | — | — | 200 | devis | conseiller confirme le paiement | ✓ | paiement paye — 350.0 DT |
-| 19 | 8 | PUT /contrats/6b057fc3352aa6a9426c3e2c/signer-client | — | — | 200 | en_attente_signature | — | ✓ | — |
-| 20 | 8 | PUT /contrats/6b057fc3352aa6a9426c3e2c/signer-conseiller | — | — | 200 | actif | conseiller signe le contrat | ✓ | — |
-| 21 | 8 | POST /documents/generer-police (Apps Script simulé) | — | — | 200 | actif | — | ✓ | police : /uploads/polices/police_BRK-2026-99548D9AB.pdf |
+| 18 | 7 | PUT /paiements/6b10160932fedf2a211b04f0/confirmer | — | — | 200 | devis | conseiller confirme le paiement | ✓ | paiement paye — 350.0 DT |
+| 19 | 8 | PUT /contrats/6b10160532fedf2a211b04ec/signer-client | — | — | 200 | en_attente_signature | — | ✓ | — |
+| 20 | 8 | PUT /contrats/6b10160532fedf2a211b04ec/signer-conseiller | — | — | 200 | actif | conseiller signe le contrat | ✓ | — |
+| 21 | 8 | POST /documents/generer-police (Apps Script simulé) | — | — | 200 | actif | — | ✓ | police : /uploads/polices/police_BRK-2026-25089F319.pdf |
 | 22 | 8 | GET /paiements (échéances du contrat) | — | — | 200 | actif | — | ✓ | 350.0 DT paye |
 
 ### p5 — Changement d'avis en cours de conversation
@@ -207,18 +211,18 @@ Aucun.
 | 8 | 2 | « Et pour la voiture, je me suis trompé : c'est une Clio 2019, pas 2018. » | agent_3 (regex) | LLM simulé | 200 | — | — | ✓ | correction d'une donnée automobile déjà collectée |
 | 9 | 3 | POST /tarification/voyage | — | — | 200 | — | — | ✓ | Voyage Essentiel (Star) 40.0 DT; Voyage Essentiel (COMAR) 40.0 DT; Voyage Essentiel (Maghrebia) 40.0 DT; Voyage Essentiel (GAT) 40.0 DT; Voyage Essentiel (Assurances) 40.0 DT ; zone europe, 10 jours, 1 voyageur(s) |
 | 10 | 4 | GET /offres/{id} — choix : Voyage Essentiel | — | — | 200 | — | — | ✓ | choisie : Voyage Essentiel — Star Assurances — 40.0 DT |
-| 11 | 5 | POST /contrats/devis | — | — | 201 | devis | — | ✓ | BRK-2026-05924452D — prime 40.0 DT ; période du contrat : 2027-08-05 → 2027-08-15 (10 j) |
+| 11 | 5 | POST /contrats/devis | — | — | 201 | devis | — | ✓ | BRK-2026-302365234 — prime 40.0 DT ; période du contrat : 2027-08-05 → 2027-08-15 (10 j) |
 | 12 | 5 | GET /contrats/{id}/fiche-conseil (trace DDA) | — | — | 200 | devis | — | ✓ | — |
 | 13 | 6 | POST /pieces-jointes/upload (CIN lisible) | — | — | 200 | devis | — | ✓ | OCR success — champs lus : date_naissance=09/09/1997, cin_numero=06358142, nom=HAMMAMI, prenom=YOUSSEF |
 | 14 | 6 | Veriff (simulé) — décision d'identité | — | approved | — | — | — | ✓ | aucune intégration Veriff dans le code : décision simulée à partir de l'OCR |
-| 15 | 6 | GET /pieces-jointes/client/6b057fc9352aa6a9426c3e31 | — | — | 200 | devis | conseiller consulte les pièces | ✓ | — |
-| 16 | 6 | PUT /pieces-jointes/6b057fcb352aa6a9426c3e35/valider | — | — | 200 | devis | conseiller valide la pièce | ✓ | — |
-| 17 | 6 | PUT /users/6b057fc9352aa6a9426c3e31/kyc | — | — | 200 | devis | conseiller valide le KYC | ✓ | kyc_status=verified, cin_valide=True, cin_numero=06358142 |
+| 15 | 6 | GET /pieces-jointes/client/6b10160932fedf2a211b04f1 | — | — | 200 | devis | conseiller consulte les pièces | ✓ | — |
+| 16 | 6 | PUT /pieces-jointes/6b10160b32fedf2a211b04f5/valider | — | — | 200 | devis | conseiller valide la pièce | ✓ | — |
+| 17 | 6 | PUT /users/6b10160932fedf2a211b04f1/kyc | — | — | 200 | devis | conseiller valide le KYC | ✓ | kyc_status=verified, cin_valide=True, cin_numero=06358142 |
 | 18 | 7 | POST /paiements | — | — | 201 | devis | conseiller enregistre l'échéance | ✓ | — |
-| 19 | 7 | PUT /paiements/6b057fcb352aa6a9426c3e36/confirmer | — | — | 200 | devis | conseiller confirme le paiement | ✓ | paiement paye — 40.0 DT |
-| 20 | 8 | PUT /contrats/6b057fc9352aa6a9426c3e33/signer-client | — | — | 200 | en_attente_signature | — | ✓ | — |
-| 21 | 8 | PUT /contrats/6b057fc9352aa6a9426c3e33/signer-conseiller | — | — | 200 | actif | conseiller signe le contrat | ✓ | — |
-| 22 | 8 | POST /documents/generer-police (Apps Script simulé) | — | — | 200 | actif | — | ✓ | police : /uploads/polices/police_BRK-2026-05924452D.pdf |
+| 19 | 7 | PUT /paiements/6b10160b32fedf2a211b04f6/confirmer | — | — | 200 | devis | conseiller confirme le paiement | ✓ | paiement paye — 40.0 DT |
+| 20 | 8 | PUT /contrats/6b10160a32fedf2a211b04f3/signer-client | — | — | 200 | en_attente_signature | — | ✓ | — |
+| 21 | 8 | PUT /contrats/6b10160a32fedf2a211b04f3/signer-conseiller | — | — | 200 | actif | conseiller signe le contrat | ✓ | — |
+| 22 | 8 | POST /documents/generer-police (Apps Script simulé) | — | — | 200 | actif | — | ✓ | police : /uploads/polices/police_BRK-2026-302365234.pdf |
 | 23 | 8 | GET /paiements (échéances du contrat) | — | — | 200 | actif | — | ✓ | 40.0 DT paye |
 
 ### p6 — Demande en français-darija
@@ -237,17 +241,17 @@ Aucun.
 | 7 | 2 | « J'ai envoyé la carte grise, ama ma jani 7atta message de confirmation » | agent_4 (regex) | LLM simulé | 200 | — | — | ✓ | — |
 | 8 | 3 | POST /tarification/devis-complet | — | — | 200 | — | — | ✓ | Tous Risques Premium (Star) 1680.0 DT; Tous Risques Premium (COMAR) 1680.0 DT; Tous Risques Premium (Maghrebia) 1680.0 DT; Tous Risques Premium (GAT) 1680.0 DT; Tous Risques Standard (Star) 1120.0 DT |
 | 9 | 4 | GET /offres/{id} — choix : Tous Risques Premium | — | — | 200 | — | — | ✓ | choisie : Tous Risques Premium — Star Assurances — 1680.0 DT |
-| 10 | 5 | POST /contrats/devis | — | — | 201 | devis | — | ✓ | BRK-2026-08573CB72 — prime 1680.0 DT |
+| 10 | 5 | POST /contrats/devis | — | — | 201 | devis | — | ✓ | BRK-2026-3290184A5 — prime 1680.0 DT |
 | 11 | 5 | GET /contrats/{id}/fiche-conseil (trace DDA) | — | — | 200 | devis | — | ✓ | — |
 | 12 | 6 | POST /pieces-jointes/upload (CIN lisible) | — | — | 200 | devis | — | ✓ | OCR success — champs lus : date_naissance=17/03/1999, cin_numero=10247863, nom=BENAMMAR, prenom=NOUR |
 | 13 | 6 | Veriff (simulé) — décision d'identité | — | approved | — | — | — | ✓ | aucune intégration Veriff dans le code : décision simulée à partir de l'OCR |
-| 14 | 6 | GET /pieces-jointes/client/6b057fcb352aa6a9426c3e37 | — | — | 200 | devis | conseiller consulte les pièces | ✓ | — |
-| 15 | 6 | PUT /pieces-jointes/6b057fce352aa6a9426c3e3b/valider | — | — | 200 | devis | conseiller valide la pièce | ✓ | — |
-| 16 | 6 | PUT /users/6b057fcb352aa6a9426c3e37/kyc | — | — | 200 | devis | conseiller valide le KYC | ✓ | kyc_status=verified, cin_valide=True, cin_numero=10247863 |
+| 14 | 6 | GET /pieces-jointes/client/6b10160c32fedf2a211b04f7 | — | — | 200 | devis | conseiller consulte les pièces | ✓ | — |
+| 15 | 6 | PUT /pieces-jointes/6b10160e32fedf2a211b04fb/valider | — | — | 200 | devis | conseiller valide la pièce | ✓ | — |
+| 16 | 6 | PUT /users/6b10160c32fedf2a211b04f7/kyc | — | — | 200 | devis | conseiller valide le KYC | ✓ | kyc_status=verified, cin_valide=True, cin_numero=10247863 |
 | 17 | 7 | POST /paiements | — | — | 201 | devis | conseiller enregistre l'échéance | ✓ | — |
-| 18 | 7 | PUT /paiements/6b057fce352aa6a9426c3e3c/confirmer | — | — | 200 | devis | conseiller confirme le paiement | ✓ | paiement paye — 1680.0 DT |
-| 19 | 8 | PUT /contrats/6b057fcc352aa6a9426c3e39/signer-client | — | — | 200 | en_attente_signature | — | ✓ | — |
-| 20 | 8 | PUT /contrats/6b057fcc352aa6a9426c3e39/signer-conseiller | — | — | 200 | actif | conseiller signe le contrat | ✓ | — |
-| 21 | 8 | POST /documents/generer-police (Apps Script simulé) | — | — | 200 | actif | — | ✓ | police : /uploads/polices/police_BRK-2026-08573CB72.pdf |
+| 18 | 7 | PUT /paiements/6b10160e32fedf2a211b04fc/confirmer | — | — | 200 | devis | conseiller confirme le paiement | ✓ | paiement paye — 1680.0 DT |
+| 19 | 8 | PUT /contrats/6b10160c32fedf2a211b04f9/signer-client | — | — | 200 | en_attente_signature | — | ✓ | — |
+| 20 | 8 | PUT /contrats/6b10160c32fedf2a211b04f9/signer-conseiller | — | — | 200 | actif | conseiller signe le contrat | ✓ | — |
+| 21 | 8 | POST /documents/generer-police (Apps Script simulé) | — | — | 200 | actif | — | ✓ | police : /uploads/polices/police_BRK-2026-3290184A5.pdf |
 | 22 | 8 | GET /paiements (échéances du contrat) | — | — | 200 | actif | — | ✓ | 1680.0 DT paye |
 

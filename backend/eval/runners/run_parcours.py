@@ -472,7 +472,8 @@ class Parcours:
             _, etape = await self.message(4, {"texte": regle["message_chat"]})
             etape["notes"].append(f"action du chat : {etape.get('action_result')}")
             if etape.get("action_result") == "devis_cree":
-                self.j.observer("devis_chat", "Le chat a créé un devis sans KYC vérifié.")
+                # Comportement voulu depuis B21 : devis sans KYC, KYC exigé à la signature.
+                etape["notes"].append("devis créé par le chat avant le KYC (voulu, B21)")
 
     # ── Phase 5 ──
     async def devis(self):

@@ -129,21 +129,28 @@
     },
     {
       "id": "B19",
-      "description": "Le chat (_handle_subscription) choisit la première offre du catalogue dont le nom correspond au message (« Je prends le Voyage Confort… ») : la compagnie de l'offre cliquée dans le formulaire n'est pas transmise, le devis peut porter sur une autre compagnie que celle affichée.",
+      "description": "Le chat (_handle_subscription) retenait la première offre du catalogue dont le nom correspondait au message : la compagnie de l'offre choisie était perdue. Désormais le devis porte sur l'offre cliquée (offre_id envoyé par les formulaires) ou sur la formule et la compagnie citées dans le message.",
       "source": "lecture du code",
-      "statut": "ouvert",
-      "commit": null
+      "statut": "corrigé",
+      "commit": "757026e"
     },
     {
       "id": "B20",
-      "description": "Le frontend ne reprend une valeur collectée par le chat que si son champ est vide (mergeContexteIntoVoyage / mergeContexteIntoDevis) et renvoie son dossier à chaque message (contexte_devis, qui remplace la section entière côté serveur) : une correction faite dans le chat (« 10 jours au lieu de 15 ») est écrasée par l'ancienne valeur du formulaire au message suivant. Non mesuré par N6 (le runner n'envoie pas contexte_devis).",
+      "description": "Une correction faite dans le chat (« Clio 2019, pas 2018 », « 10 jours au lieu de 15 ») était écrasée au message suivant par l'ancienne valeur du formulaire (contexte_devis remplaçait la section entière). Désormais la donnée la plus récente gagne : le formulaire se synchronise sur le dossier du serveur après chaque réponse et n'envoie que les champs saisis depuis ; le serveur fusionne champ par champ et ignore les valeurs vides.",
       "source": "lecture du code",
-      "statut": "ouvert",
-      "commit": null
+      "statut": "corrigé",
+      "commit": "757026e"
     },
     {
       "id": "B21",
-      "description": "Les composants frontend/src/components/steps/ (Step2…Step8, dont Step6Devis.jsx qui n'envoie que des champs véhicule) ne sont importés nulle part : code mort. Par ailleurs le chat exige un KYC vérifié pour créer un devis (kyc_required), alors que le devis avant KYC est le comportement voulu (B08) : à aligner.",
+      "description": "Le chat exigeait un KYC vérifié pour créer un devis (kyc_required), contrairement au comportement voulu (B08 : devis à l'étape 5, KYC à l'étape 6). Désormais le chat crée le devis et rappelle que l'identité devra être vérifiée ; signer-conseiller reste en 409 sans KYC.",
+      "source": "lecture du code",
+      "statut": "corrigé",
+      "commit": "757026e"
+    },
+    {
+      "id": "B22",
+      "description": "Les composants frontend/src/components/steps/ (Step2…Step8, dont Step6Devis.jsx qui n'envoie que des champs véhicule) ne sont importés nulle part : code mort, à supprimer ou à rebrancher.",
       "source": "lecture du code",
       "statut": "ouvert",
       "commit": null
