@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { chatAPI } from '../api/index'
 import { Spinner } from './UI'
+import TexteChat from './TexteChat'
 
 const AGENT_LABELS = {
   agent_1: 'Conseiller',
@@ -61,7 +62,7 @@ export default function ChatWidget({ onNavigate }) {
   const [messages, setMessages] = useState([
     {
       role: 'assistant',
-      content: 'Bonjour ! Je suis votre assistant BrokerPro. Décrivez-moi votre véhicule et le type d\'assurance souhaité, je vous propose les meilleures offres.',
+      content: 'Bonjour ! Je suis l’assistant BrokerPro. Je suis un assistant automatisé (IA) ; un conseiller valide les étapes importantes. Décrivez-moi votre véhicule et le type d\'assurance souhaité, je vous propose les meilleures offres.',
       agent: 'agent_1',
     }
   ])
@@ -134,7 +135,9 @@ export default function ChatWidget({ onNavigate }) {
                     )}
                   </div>
                 )}
-                <div style={{ whiteSpace: 'pre-wrap' }}>{msg.content}</div>
+                <div style={{ whiteSpace: 'pre-wrap' }}>
+                  {msg.role === 'user' ? msg.content : <TexteChat texte={msg.content} />}
+                </div>
                 {msg.action_result && (
                   <ActionCard action={msg.action_result} onGoToContrats={goToContrats} />
                 )}

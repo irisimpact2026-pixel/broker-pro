@@ -3,6 +3,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { chatAPI } from '../api/index'
 import { appliquerContexteServeur, champsModifies } from '../utils/synchroDossier.mjs'
 import { Spinner } from './UI'
+import TexteChat from './TexteChat'
 import DocumentsPopup from './DocumentsPopup'
 import SuiviPopup from './SuiviPopup'
 import FormulaireDevis from './FormulaireDevis'
@@ -29,7 +30,7 @@ const AGENT_COLORS = {
 const WELCOME_MSG = {
   role: 'assistant',
   agent: 'agent_1',
-  content: "Bonjour ! Je suis votre assistant BrokerPro 🛡\n\nJe peux vous aider à :\n• Trouver la meilleure assurance auto 🚗\n• Assurer un voyage à l'étranger ✈️\n• Comparer les offres du marché tunisien\n• Générer un devis personnalisé\n• Suivre vos contrats et échéances\n\nDécrivez votre besoin (véhicule ou voyage) pour commencer.",
+  content: "Bonjour ! Je suis l'assistant BrokerPro 🛡 Je suis un assistant automatisé (IA) ; un conseiller valide les étapes importantes (identité, signature du contrat).\n\nJe peux vous aider à :\n• Trouver la meilleure assurance auto 🚗\n• Assurer un voyage à l'étranger ✈️\n• Comparer les offres du marché tunisien\n• Générer un devis personnalisé\n• Suivre vos contrats et échéances\n\nDécrivez votre besoin (véhicule ou voyage) pour commencer.",
 }
 
 function ActionCard({ action, onOpenSuivi }) {
@@ -416,7 +417,7 @@ export default function ClientView() {
             <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>Assistant BrokerPro</div>
             <div style={{ fontSize: '0.7rem', color: 'var(--accent-green)', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
               <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--accent-green)', display: 'inline-block' }} />
-              En ligne · 7 agents IA disponibles
+              En ligne · 6 agents IA disponibles
             </div>
           </div>
         </div>
@@ -568,7 +569,7 @@ export default function ClientView() {
                   whiteSpace: 'pre-wrap',
                   wordBreak: 'break-word',
                 }}>
-                  {msg.content}
+                  {isUser ? msg.content : <TexteChat texte={msg.content} />}
                   {msg.action_result && (
                     <ActionCard action={msg.action_result} onOpenSuivi={() => setShowSuivi(true)} />
                   )}

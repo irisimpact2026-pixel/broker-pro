@@ -6,7 +6,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test src/utils/dossierVoyage.test.mjs src/utils/synchroDossier.test.mjs"
+    "test": "node --test src/utils/dossierVoyage.test.mjs src/utils/synchroDossier.test.mjs src/utils/markdownChat.test.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",
