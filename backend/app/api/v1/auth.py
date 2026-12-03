@@ -49,6 +49,9 @@ async def register(request: Request, body: RegisterRequest):
             detail="Un compte existe déjà avec cet email",
         )
 
+    # Auto-assign the first available conseiller
+    conseiller = await User.find_one(User.role == "conseiller", User.is_active == True)
+
     user = User(
         email=body.email,
         password_hash=hash_password(body.password),
@@ -56,6 +59,7 @@ async def register(request: Request, body: RegisterRequest):
         nom=body.nom,
         telephone=body.telephone,
         role="client",
+        conseiller_id=conseiller.id if conseiller else None,
     )
     await user.insert()
 

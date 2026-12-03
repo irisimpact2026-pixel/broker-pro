@@ -5,7 +5,6 @@ import Layout from './components/Layout'
 import ClientView from './components/ClientView'
 import ConseillerView from './components/ConseillerView'
 import AdminView from './components/AdminView'
-import ChatWidget from './components/ChatWidget'
 
 function AuthPage() {
   const { login, register } = useAuth()
@@ -103,7 +102,6 @@ function App() {
   return (
     <Layout tab={tab} setTab={setTab}>
       {View && <View tab={tab} />}
-      <ChatWidget />
     </Layout>
   )
 }

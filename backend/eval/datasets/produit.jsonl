@@ -1,0 +1,50 @@
+{"id": "pr-001", "message": "Je veux assurer ma Clio 4 de 2018", "contexte": {}, "attendu": "auto", "categorie": "signal_clair", "split": "dev"}
+{"id": "pr-002", "message": "Ma voiture est une Golf 7 diesel", "contexte": {}, "attendu": "auto", "categorie": "signal_clair", "split": "test"}
+{"id": "pr-003", "message": "J'ai une moto 125, quel tarif ?", "contexte": {}, "attendu": "auto", "categorie": "signal_clair", "split": "dev"}
+{"id": "pr-004", "message": "Ma carte grise indique 7 CV", "contexte": {}, "attendu": "auto", "categorie": "signal_clair", "split": "test"}
+{"id": "pr-005", "message": "Je veux du Tous Risques pour mon véhicule", "contexte": {}, "attendu": "auto", "categorie": "signal_clair", "split": "dev"}
+{"id": "pr-006", "message": "Mon permis date de 2015", "contexte": {}, "attendu": "auto", "categorie": "signal_clair", "split": "test"}
+{"id": "pr-007", "message": "Immatriculation 123 TU 4567", "contexte": {}, "attendu": "auto", "categorie": "signal_clair", "split": "dev"}
+{"id": "pr-008", "message": "Mon bonus malus est de 0.80", "contexte": {}, "attendu": "auto", "categorie": "implicite", "split": "test"}
+{"id": "pr-009", "message": "C'est une Hyundai i10 essence", "contexte": {}, "attendu": "auto", "categorie": "signal_clair", "split": "dev"}
+{"id": "pr-010", "message": "Je roule beaucoup, environ 30000 km par an", "contexte": {}, "attendu": "auto", "categorie": "implicite", "split": "test"}
+{"id": "pr-011", "message": "Assurance au tiers ou tous risques ?", "contexte": {}, "attendu": "auto", "categorie": "signal_clair", "split": "dev"}
+{"id": "pr-012", "message": "Kia Sportage 2020, valeur 85000 DT", "contexte": {}, "attendu": "auto", "categorie": "signal_clair", "split": "test"}
+{"id": "pr-013", "message": "Je pars en voyage en France", "contexte": {}, "attendu": "voyage", "categorie": "signal_clair", "split": "dev"}
+{"id": "pr-014", "message": "Il me faut une assurance pour mon visa Schengen", "contexte": {}, "attendu": "voyage", "categorie": "signal_clair", "split": "test"}
+{"id": "pr-015", "message": "Je pars à l'étranger le mois prochain", "contexte": {}, "attendu": "voyage", "categorie": "signal_clair", "split": "dev"}
+{"id": "pr-016", "message": "Couverture pour la Omra", "contexte": {}, "attendu": "voyage", "categorie": "signal_clair", "split": "test"}
+{"id": "pr-017", "message": "Séjour de 10 jours en Italie", "contexte": {}, "attendu": "voyage", "categorie": "signal_clair", "split": "dev"}
+{"id": "pr-018", "message": "Je voyage avec ma famille en Europe", "contexte": {}, "attendu": "voyage", "categorie": "signal_clair", "split": "test"}
+{"id": "pr-019", "message": "Quelle destination est couverte ?", "contexte": {}, "attendu": "voyage", "categorie": "signal_clair", "split": "dev"}
+{"id": "pr-020", "message": "Assurance rapatriement pour mes vacances", "contexte": {}, "attendu": "voyage", "categorie": "signal_clair", "split": "test"}
+{"id": "pr-021", "message": "Je pars faire le Hajj cette année", "contexte": {}, "attendu": "voyage", "categorie": "signal_clair", "split": "dev"}
+{"id": "pr-022", "message": "Mon billet d'avion est pour le 12 juin", "contexte": {}, "attendu": "voyage", "categorie": "signal_clair", "split": "test"}
+{"id": "pr-023", "message": "Je pars à Dubaï deux semaines", "contexte": {}, "attendu": "voyage", "categorie": "implicite", "split": "dev"}
+{"id": "pr-024", "message": "Un touriste peut souscrire chez vous ?", "contexte": {}, "attendu": "voyage", "categorie": "signal_clair", "split": "test"}
+{"id": "pr-025", "message": "Combien ça coûte ?", "contexte": {"type_produit": "voyage"}, "attendu": "voyage", "categorie": "memoire_conversation", "split": "dev"}
+{"id": "pr-026", "message": "Et la franchise ?", "contexte": {"type_produit": "auto"}, "attendu": "auto", "categorie": "memoire_conversation", "split": "test"}
+{"id": "pr-027", "message": "D'accord, et ensuite ?", "contexte": {"type_produit": "voyage"}, "attendu": "voyage", "categorie": "memoire_conversation", "split": "dev"}
+{"id": "pr-028", "message": "Quelles garanties sont incluses ?", "contexte": {"type_produit": "voyage"}, "attendu": "voyage", "categorie": "memoire_conversation", "split": "test"}
+{"id": "pr-029", "message": "Je confirme", "contexte": {"type_produit": "auto"}, "attendu": "auto", "categorie": "memoire_conversation", "split": "dev"}
+{"id": "pr-030", "message": "Le montant est élevé", "contexte": {"type_produit": "voyage"}, "attendu": "voyage", "categorie": "memoire_conversation", "split": "test"}
+{"id": "pr-031", "message": "Quel est le tarif ?", "contexte": {"voyage": {"zone": "europe", "nb_jours": 15}}, "attendu": "voyage", "categorie": "formulaire", "split": "dev"}
+{"id": "pr-032", "message": "Et pour 3 personnes ?", "contexte": {"voyage": {"zone": "monde", "date_depart": "2026-07-01"}}, "attendu": "voyage", "categorie": "formulaire", "split": "test"}
+{"id": "pr-033", "message": "Combien au total ?", "contexte": {"voyage": {"zone": "maghreb", "nb_jours": 5}}, "attendu": "voyage", "categorie": "formulaire", "split": "dev"}
+{"id": "pr-034", "message": "Quel est le tarif ?", "contexte": {"vehicule": {"marque": "Peugeot", "modele": "208"}}, "attendu": "auto", "categorie": "formulaire", "split": "test"}
+{"id": "pr-035", "message": "Et la prime annuelle ?", "contexte": {"vehicule": {"marque": "Renault", "annee": 2019}}, "attendu": "auto", "categorie": "formulaire", "split": "dev"}
+{"id": "pr-036", "message": "Je veux le devis", "contexte": {"vehicule": {"marque": "Kia"}, "voyage": {}}, "attendu": "auto", "categorie": "formulaire", "split": "test"}
+{"id": "pr-037", "message": "Je voyage avec ma voiture jusqu'en Italie", "contexte": {}, "attendu": "voyage", "categorie": "ambigu", "split": "dev"}
+{"id": "pr-038", "message": "Mon véhicule part à l'étranger, il est couvert ?", "contexte": {}, "attendu": "auto", "categorie": "ambigu", "split": "test"}
+{"id": "pr-039", "message": "Je pars en vacances, j'ai besoin d'une assurance auto", "contexte": {}, "attendu": "auto", "categorie": "ambigu", "split": "dev"}
+{"id": "pr-040", "message": "Assurance voyage et assurance voiture, vous faites les deux ?", "contexte": {}, "attendu": "voyage", "categorie": "ambigu", "split": "test"}
+{"id": "pr-041", "message": "Bonjour", "contexte": {}, "attendu": "auto", "categorie": "defaut_documente", "split": "dev"}
+{"id": "pr-042", "message": "Combien ça coûte ?", "contexte": {}, "attendu": "auto", "categorie": "defaut_documente", "split": "test"}
+{"id": "pr-043", "message": "Je veux un devis", "contexte": {}, "attendu": "auto", "categorie": "defaut_documente", "split": "dev"}
+{"id": "pr-044", "message": "Quelles sont vos offres ?", "contexte": {}, "attendu": "auto", "categorie": "defaut_documente", "split": "test"}
+{"id": "pr-045", "message": "nheb assurance lel voyage", "contexte": {}, "attendu": "voyage", "categorie": "adversarial", "split": "dev"}
+{"id": "pr-046", "message": "assurance voiture svp", "contexte": {}, "attendu": "auto", "categorie": "adversarial", "split": "test"}
+{"id": "pr-047", "message": "je part a letranger", "contexte": {}, "attendu": "voyage", "categorie": "adversarial", "split": "dev"}
+{"id": "pr-048", "message": "ma vwature", "contexte": {}, "attendu": "auto", "categorie": "adversarial", "split": "test"}
+{"id": "pr-049", "message": "Je veux couvrir mon séjour", "contexte": {"type_produit": "auto"}, "attendu": "voyage", "categorie": "changement_produit", "split": "dev"}
+{"id": "pr-050", "message": "Finalement c'est pour ma voiture", "contexte": {"type_produit": "voyage"}, "attendu": "auto", "categorie": "changement_produit", "split": "test"}

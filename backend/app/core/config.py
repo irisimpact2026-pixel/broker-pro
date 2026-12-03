@@ -16,19 +16,25 @@ class Settings(BaseSettings):
     # OpenRouter LLM
     OPENROUTER_API_KEY: str = ""
     OPENROUTER_BASE_URL: str = "https://openrouter.ai/api/v1"
-    OPENROUTER_MODEL: str = "meta-llama/llama-3-8b-instruct"
+    OPENROUTER_MODEL: str = "meta-llama/llama-3.1-8b-instruct"
+    OPENROUTER_VISION_MODEL: str = "google/gemini-2.5-pro"
+
+    # Routage d'intention : second niveau LLM quand aucun motif ne reconnaît le
+    # message. Désactivable pour un routage 100 % déterministe et hors réseau.
+    ROUTAGE_LLM_ACTIVE: bool = True
+    ROUTAGE_LLM_TIMEOUT: float = 5.0
 
     # Google Apps Script
     APPS_SCRIPT_URL: str = ""
 
-    # Veriff KYC
-    VERIFF_API_KEY: str = ""
-    VERIFF_BASE_URL: str = "https://stationapi.veriff.com/v1"
-    VERIFF_WEBHOOK_SECRET: str = ""
 
     # Uploads
     UPLOAD_DIR: str = "./uploads"
     MAX_UPLOAD_SIZE_MB: int = 5
+
+    # OCR local : chemin du binaire Tesseract s'il n'est pas dans le PATH
+    # (ex. C:\Program Files\Tesseract-OCR\tesseract.exe). Vide = PATH.
+    TESSERACT_CMD: str = ""
 
     # CORS
     ALLOWED_ORIGINS: str = "http://localhost:3000,http://localhost:5173"

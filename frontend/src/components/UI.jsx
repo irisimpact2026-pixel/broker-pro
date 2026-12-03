@@ -47,8 +47,8 @@ export function Modal({ title, onClose, children }) {
 
 export function WorkflowSteps({ current }) {
   const steps = [
-    'Connexion', 'KYC/CIN', 'Collecte IA', 'Documents',
-    'Devis', 'Paiement', 'Signature', 'Police',
+    'Connexion', 'Véhicule', 'Tarification', 'Comparatif',
+    'Devis', 'KYC', 'Paiement', 'Contrat',
   ]
   return (
     <div className="workflow-steps">

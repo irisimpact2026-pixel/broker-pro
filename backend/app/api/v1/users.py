@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException, status, Depends, Query
 from pydantic import BaseModel, EmailStr
 from beanie import PydanticObjectId
 
-from app.models.schemas import User
+from app.models.schemas import PieceJointe, User
 from app.core.dependencies import get_current_user, require_admin, require_conseiller_or_admin
 
 router = APIRouter()
@@ -27,6 +27,15 @@ class UserAdminUpdate(UserUpdate):
     is_active: Optional[bool] = None
     kyc_status: Optional[str] = None
     workflow_step: Optional[int] = None
+
+
+class WorkflowStepRequest(BaseModel):
+    step: int
+
+
+class KycDecisionRequest(BaseModel):
+    decision: str          # "verified" | "rejected" | "pending"
+    note: Optional[str] = None
 
 
 def _serialize(user: User) -> dict:
@@ -78,10 +87,15 @@ async def list_mes_clients(
         users = await User.find(User.role == "client").skip(skip).limit(limit).to_list()
         total = await User.find(User.role == "client").count()
     else:
+        # Show clients assigned to this conseiller + unassigned clients
         users = await User.find(
-            User.conseiller_id == current_user.id, User.role == "client"
+            User.role == "client",
+            {"$or": [{"conseiller_id": current_user.id}, {"conseiller_id": None}]},
         ).skip(skip).limit(limit).to_list()
-        total = await User.find(User.conseiller_id == current_user.id, User.role == "client").count()
+        total = await User.find(
+            User.role == "client",
+            {"$or": [{"conseiller_id": current_user.id}, {"conseiller_id": None}]},
+        ).count()
     return {"total": total, "page": page, "limit": limit, "items": [_serialize(u) for u in users]}
 
 
@@ -90,10 +104,22 @@ async def get_user(user_id: str, current_user: User = Depends(require_conseiller
     user = await User.get(PydanticObjectId(user_id))
     if not user:
         raise HTTPException(status_code=404, detail="Utilisateur introuvable")
-    # Un conseiller ne peut voir que ses propres clients
-    if current_user.role == "conseiller" and str(user.conseiller_id) != str(current_user.id):
+    # Un conseiller peut voir ses clients et les clients non assignés
+    if current_user.role == "conseiller" and user.conseiller_id is not None and str(user.conseiller_id) != str(current_user.id):
         raise HTTPException(status_code=403, detail="Accès refusé")
     return _serialize(user)
+
+
+@router.patch("/me/workflow_step")
+async def advance_workflow_step(
+    body: WorkflowStepRequest,
+    current_user: User = Depends(get_current_user),
+):
+    if not (1 <= body.step <= 8):
+        raise HTTPException(status_code=400, detail="Étape invalide (1-8)")
+    new_step = max(current_user.workflow_step, body.step)
+    await current_user.set({"workflow_step": new_step, "updated_at": datetime.utcnow()})
+    return {"workflow_step": new_step}
 
 
 @router.put("/me")
@@ -121,6 +147,62 @@ async def update_user(
     updates["updated_at"] = datetime.utcnow()
     await user.set(updates)
     return _serialize(user)
+
+
+@router.put("/{user_id}/kyc")
+async def set_kyc_decision(
+    user_id: str,
+    body: KycDecisionRequest,
+    current_user: User = Depends(require_conseiller_or_admin),
+):
+    """Conseiller ou admin décide du statut KYC d'un client."""
+    if body.decision not in ("verified", "rejected", "pending"):
+        raise HTTPException(status_code=400, detail="Décision invalide. Valeurs acceptées : verified, rejected, pending")
+
+    client = await User.get(PydanticObjectId(user_id))
+    if not client:
+        raise HTTPException(status_code=404, detail="Client introuvable")
+    if client.role != "client":
+        raise HTTPException(status_code=400, detail="L'utilisateur cible doit être un client")
+
+    # Un conseiller ne peut agir que sur ses propres clients (ou non assignés)
+    if current_user.role == "conseiller":
+        if client.conseiller_id is not None and str(client.conseiller_id) != str(current_user.id):
+            raise HTTPException(status_code=403, detail="Ce client n'est pas assigné à votre portefeuille")
+
+    updates: dict = {
+        "kyc_status": body.decision,
+        "updated_at": datetime.utcnow(),
+    }
+
+    if body.decision == "verified":
+        updates["cin_valide"] = True
+        updates["workflow_step"] = max(client.workflow_step, 4)
+        # S'assurer que le client est assigné à ce conseiller
+        if current_user.role == "conseiller" and not client.conseiller_id:
+            updates["conseiller_id"] = current_user.id
+    elif body.decision == "rejected":
+        updates["cin_valide"] = False
+
+    await client.set(updates)
+
+    # KYC validé par un humain : la CIN déposée (pièce validée de préférence) devient
+    # l'identité du profil, si aucune n'y a encore été confirmée.
+    if body.decision == "verified" and not client.cin_numero:
+        from app.api.v1.pieces_jointes import appliquer_identite_cin
+        cins = await PieceJointe.find(
+            PieceJointe.user_id == client.id, PieceJointe.type_document == "cin",
+        ).sort("-created_at").to_list()
+        cins = [p for p in cins if (p.ocr_extrait or {}).get("cin_numero")]
+        piece = next((p for p in cins if p.valide), None) or (cins[0] if cins else None)
+        if piece:
+            await appliquer_identite_cin(client, piece.ocr_extrait)
+
+    return {
+        "message": f"KYC {body.decision} pour {client.prenom} {client.nom}",
+        "kyc_status": body.decision,
+        "client_id": user_id,
+    }
 
 
 @router.delete("/{user_id}")

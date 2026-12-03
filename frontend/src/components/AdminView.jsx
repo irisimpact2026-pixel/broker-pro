@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react'
-import { usersAPI, offresAPI, contratsAPI, sinistresAPI } from '../api/index'
+import { useState, useEffect, useRef } from 'react'
+import { usersAPI, offresAPI, contratsAPI, monitoringAPI } from '../api/index'
 import { Badge, StatCard, EmptyState, LoadingCenter, Alert } from './UI'
 
 export default function AdminView({ tab }) {
@@ -9,20 +9,120 @@ export default function AdminView({ tab }) {
       {tab === 'users' && <AdminUsers />}
       {tab === 'offres' && <AdminOffres />}
       {tab === 'contrats' && <AdminContrats />}
-      {tab === 'sinistres' && <AdminSinistres />}
+    </div>
+  )
+}
+
+function MonitoringPanel() {
+  const [m, setM] = useState(null)
+  const [lastUpdate, setLastUpdate] = useState(null)
+  const timerRef = useRef(null)
+
+  const refresh = () => {
+    monitoringAPI.metrics()
+      .then((data) => { setM(data); setLastUpdate(new Date()) })
+      .catch(() => {})
+  }
+
+  useEffect(() => {
+    refresh()
+    timerRef.current = setInterval(refresh, 10000)
+    return () => clearInterval(timerRef.current)
+  }, [])
+
+  if (!m) return <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Chargement des métriques...</div>
+
+  const upMin = Math.floor(m.uptime_seconds / 60)
+  const upSec = Math.floor(m.uptime_seconds % 60)
+  const errRate = m.total_requests > 0 ? ((m.total_errors_5xx / m.total_requests) * 100).toFixed(1) : '0.0'
+
+  return (
+    <div style={{ marginBottom: '2rem' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem' }}>
+        <div className="section-title" style={{ margin: 0 }}>Monitoring API</div>
+        <span style={{
+          fontSize: '0.7rem', padding: '2px 8px', borderRadius: '99px',
+          background: 'rgba(16,185,129,0.15)', color: '#34d399', border: '1px solid rgba(16,185,129,0.3)'
+        }}>
+          LIVE · maj {lastUpdate?.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+        </span>
+      </div>
+
+      {/* Modèle IA */}
+      <div style={{
+        marginBottom: '1rem', padding: '0.6rem 1rem',
+        background: 'rgba(99,102,241,0.08)', border: '1px solid rgba(99,102,241,0.25)',
+        borderRadius: '8px', fontSize: '0.82rem', color: 'var(--text-secondary)',
+        display: 'flex', gap: '1.5rem', flexWrap: 'wrap',
+      }}>
+        <span>Modèle LLM : <strong style={{ color: '#a5b4fc' }}>{m.model}</strong></span>
+        <span>Vision : <strong style={{ color: '#a5b4fc' }}>{m.vision_model}</strong></span>
+        <span>Uptime : <strong style={{ color: 'var(--text-primary)' }}>{upMin}m {upSec}s</strong></span>
+      </div>
+
+      {/* Stats cards */}
+      <div className="stat-grid" style={{ marginBottom: '1rem' }}>
+        <StatCard value={m.total_requests} label="Requêtes totales" color="blue" />
+        <StatCard value={`${m.response_time_ms.avg} ms`} label="Temps moy." color="green" />
+        <StatCard value={m.total_errors_5xx} label="Erreurs 5xx" color="orange" />
+        <StatCard value={`${errRate}%`} label="Taux d'erreur" color={m.total_errors_5xx > 0 ? 'orange' : 'green'} />
+      </div>
+
+      {/* Temps de réponse détail + top paths */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+        <div style={{
+          background: 'var(--bg-card)', borderRadius: '10px',
+          padding: '1rem', border: '1px solid var(--border)',
+        }}>
+          <div style={{ fontWeight: 600, marginBottom: '0.75rem', fontSize: '0.85rem' }}>Temps de réponse (ms)</div>
+          {[
+            ['Min', m.response_time_ms.min],
+            ['Moy', m.response_time_ms.avg],
+            ['Max', m.response_time_ms.max],
+            ['Dernier', m.response_time_ms.last],
+          ].map(([label, val]) => (
+            <div key={label} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.4rem', fontSize: '0.82rem' }}>
+              <span style={{ color: 'var(--text-muted)' }}>{label}</span>
+              <span style={{ color: val > 1000 ? '#f59e0b' : '#34d399', fontWeight: 600 }}>{val} ms</span>
+            </div>
+          ))}
+          <div style={{ borderTop: '1px solid var(--border)', marginTop: '0.5rem', paddingTop: '0.5rem', fontSize: '0.82rem' }}>
+            {Object.entries(m.requests_by_status).map(([k, v]) => (
+              <div key={k} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.25rem' }}>
+                <span style={{ color: 'var(--text-muted)' }}>{k}</span>
+                <span style={{ fontWeight: 600 }}>{v}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div style={{
+          background: 'var(--bg-card)', borderRadius: '10px',
+          padding: '1rem', border: '1px solid var(--border)',
+        }}>
+          <div style={{ fontWeight: 600, marginBottom: '0.75rem', fontSize: '0.85rem' }}>Top routes</div>
+          {Object.entries(m.top_paths).slice(0, 8).map(([path, count]) => (
+            <div key={path} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.35rem', fontSize: '0.78rem' }}>
+              <span style={{ color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '75%' }}>
+                {path}
+              </span>
+              <span style={{ color: 'var(--accent-blue)', fontWeight: 600, flexShrink: 0 }}>{count}</span>
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   )
 }
 
 function AdminDashboard() {
-  const [stats, setStats] = useState({ users: 0, contrats: 0, actifs: 0, sinistres: 0 })
+  const [stats, setStats] = useState({ users: 0, contrats: 0, actifs: 0 })
   useEffect(() => {
     usersAPI.list().then((r) => setStats((s) => ({ ...s, users: r.data.total }))).catch(() => {})
     contratsAPI.list().then((r) => {
       const all = r.data
       setStats((s) => ({ ...s, contrats: all.length, actifs: all.filter((c) => c.statut === 'actif').length }))
     }).catch(() => {})
-    sinistresAPI.list().then((r) => setStats((s) => ({ ...s, sinistres: r.data.length }))).catch(() => {})
   }, [])
 
   return (
@@ -32,8 +132,8 @@ function AdminDashboard() {
         <StatCard value={stats.users} label="Utilisateurs" color="blue" />
         <StatCard value={stats.actifs} label="Contrats actifs" color="green" />
         <StatCard value={stats.contrats} label="Contrats total" color="blue" />
-        <StatCard value={stats.sinistres} label="Sinistres total" color="orange" />
       </div>
+      <MonitoringPanel />
     </div>
   )
 }
@@ -239,43 +339,6 @@ function AdminContrats() {
                   <td>{c.prime_annuelle}</td>
                   <td>C:{c.signe_client ? '✅' : '⏳'} M:{c.signe_conseiller ? '✅' : '⏳'}</td>
                   <td>{new Date(c.created_at).toLocaleDateString('fr-FR')}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function AdminSinistres() {
-  const [sinistres, setSinistres] = useState([])
-  const [loading, setLoading] = useState(true)
-  useEffect(() => {
-    sinistresAPI.list().then((r) => setSinistres(r.data)).finally(() => setLoading(false))
-  }, [])
-  if (loading) return <LoadingCenter />
-  return (
-    <div>
-      <div className="section-title">🚗 Tous les sinistres</div>
-      <div className="card">
-        <div className="table-wrapper">
-          <table>
-            <thead>
-              <tr><th>Numéro</th><th>Type</th><th>Date</th><th>Statut</th><th>Score fraude</th><th>Montant (DT)</th></tr>
-            </thead>
-            <tbody>
-              {sinistres.map((s) => (
-                <tr key={s.id}>
-                  <td><strong>{s.numero_sinistre}</strong></td>
-                  <td>{s.type_sinistre}</td>
-                  <td>{new Date(s.date_sinistre).toLocaleDateString('fr-FR')}</td>
-                  <td><Badge status={s.statut} /></td>
-                  <td style={{ color: s.score_fraude > 0.7 ? 'var(--accent-red)' : 'inherit', fontWeight: s.score_fraude > 0.7 ? 700 : 'normal' }}>
-                    {s.score_fraude !== undefined ? `${Math.round(s.score_fraude * 100)}%` : '—'}
-                  </td>
-                  <td>{s.montant_declare ?? '—'}</td>
                 </tr>
               ))}
             </tbody>

@@ -33,6 +33,9 @@ async def _build_pdf_data(contrat: Contrat) -> dict:
         "marque_vehicule": contrat.marque_vehicule,
         "modele_vehicule": contrat.modele_vehicule,
         "annee_vehicule": contrat.annee_vehicule,
+        "destination": contrat.destination,
+        "zone_voyage": contrat.zone_voyage,
+        "nb_voyageurs": contrat.nb_voyageurs,
         "signature_client_date": contrat.date_signature.strftime("%d/%m/%Y") if contrat.date_signature and contrat.signe_client else "Non signé",
         "signature_conseiller_date": contrat.date_signature.strftime("%d/%m/%Y") if contrat.date_signature and contrat.signe_conseiller else "Non signé",
     }

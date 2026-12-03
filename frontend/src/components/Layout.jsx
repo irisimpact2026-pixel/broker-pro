@@ -9,7 +9,6 @@ export default function Layout({ children, tab, setTab }) {
     client: [
       { id: 'dashboard', label: '🏠 Tableau de bord' },
       { id: 'contrats', label: '📋 Mes contrats' },
-      { id: 'sinistres', label: '🚗 Mes sinistres' },
       { id: 'documents', label: '📁 Documents' },
       { id: 'alertes', label: '🔔 Alertes' },
     ],
@@ -17,14 +16,12 @@ export default function Layout({ children, tab, setTab }) {
       { id: 'dashboard', label: '🏠 Tableau de bord' },
       { id: 'clients', label: '👥 Mes clients' },
       { id: 'contrats', label: '📋 Contrats' },
-      { id: 'sinistres', label: '🚗 Sinistres' },
     ],
     admin: [
       { id: 'dashboard', label: '🏠 Tableau de bord' },
       { id: 'users', label: '👥 Utilisateurs' },
       { id: 'offres', label: '🏢 Offres & Compagnies' },
       { id: 'contrats', label: '📋 Contrats' },
-      { id: 'sinistres', label: '🚗 Sinistres' },
     ],
   }
 
@@ -34,17 +31,19 @@ export default function Layout({ children, tab, setTab }) {
     <div className="app-shell">
       <header className="header">
         <a className="header-logo" href="#">BrokerPro</a>
-        <nav className="header-nav">
-          {items.map((item) => (
-            <span
-              key={item.id}
-              className={`nav-link${tab === item.id ? ' active' : ''}`}
-              onClick={() => setTab(item.id)}
-            >
-              {item.label}
-            </span>
-          ))}
-        </nav>
+        {user?.role !== 'client' && (
+          <nav className="header-nav">
+            {items.map((item) => (
+              <span
+                key={item.id}
+                className={`nav-link${tab === item.id ? ' active' : ''}`}
+                onClick={() => setTab(item.id)}
+              >
+                {item.label}
+              </span>
+            ))}
+          </nav>
+        )}
         <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
           <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
             {user?.prenom} · <strong>{ROLE_LABELS[user?.role]}</strong>
@@ -55,7 +54,9 @@ export default function Layout({ children, tab, setTab }) {
           <button className="btn btn-ghost btn-sm" onClick={logout}>Déconnexion</button>
         </div>
       </header>
-      <main className="main-content">{children}</main>
+      <main className="main-content" style={user?.role === 'client' ? { padding: 0, overflow: 'hidden' } : {}}>
+        {children}
+      </main>
     </div>
   )
 }

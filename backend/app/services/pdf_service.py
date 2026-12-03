@@ -51,21 +51,27 @@ def generate_pdf_reportlab(template: str, data: dict) -> bytes:
     story.append(Spacer(1, 0.5*cm))
 
     # Informations contrat
+    is_voyage = data.get("type_assurance") == "voyage"
+    prime_label = "Prime (séjour)" if is_voyage else "Prime annuelle"
     table_data = [["Champ", "Valeur"]]
     fields = [
         ("Numéro", data.get("numero_contrat", "—")),
         ("Client", f"{data.get('prenom', '')} {data.get('nom', '')}"),
         ("Type d'assurance", data.get("type_assurance", "—")),
         ("Compagnie", data.get("compagnie_nom", "—")),
-        ("Prime annuelle", f"{data.get('prime_annuelle', 0)} DT"),
+        (prime_label, f"{data.get('prime_annuelle', 0)} DT"),
         ("Franchise", f"{data.get('franchise', 0)} DT"),
-        ("Date début", data.get("date_debut", "—")),
-        ("Date fin", data.get("date_fin", "—")),
+        (("Date de départ" if is_voyage else "Date début"), data.get("date_debut", "—")),
+        (("Date de retour" if is_voyage else "Date fin"), data.get("date_fin", "—")),
     ]
     if data.get("immatriculation"):
         fields.append(("Immatriculation", data["immatriculation"]))
     if data.get("marque_vehicule"):
         fields.append(("Véhicule", f"{data.get('marque_vehicule')} {data.get('modele_vehicule', '')} ({data.get('annee_vehicule', '')})"))
+    if data.get("destination"):
+        fields.append(("Destination", data["destination"]))
+    if data.get("nb_voyageurs"):
+        fields.append(("Voyageurs", str(data["nb_voyageurs"])))
 
     table_data.extend(fields)
     t = Table(table_data, colWidths=[6*cm, 10*cm])

@@ -1,19 +1,22 @@
+# syntax=docker/dockerfile:1
 FROM python:3.11-slim
 
 WORKDIR /app
 
-# Dépendances système pour pytesseract
 RUN apt-get update && apt-get install -y \
     tesseract-ocr \
     tesseract-ocr-fra \
     tesseract-ocr-ara \
+    libgl1 \
+    libglib2.0-0 \
+    libgomp1 \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
 
-# Timeout étendu + retries pour les connexions lentes
-RUN pip install --no-cache-dir --timeout 300 --retries 5 -r requirements.txt
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install --timeout 300 --retries 5 -r requirements.txt
 
 COPY . .
 

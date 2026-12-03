@@ -1,0 +1,36 @@
+{"id": "dt-001", "texte": "الجمهورية التونسية\nبطاقة تعريف وطنية\nاللقب بن صالح\nالاسم أحمد\nتاريخ الولادة 12 03 1990\nمكانها تونس", "ratio": 1.58, "attendu": "cin", "qualite": "propre", "split": "dev"}
+{"id": "dt-002", "texte": "REPUBLIQUE TUNISIENNE\nCARTE D'IDENTITE NATIONALE\nNOM BEN ALI\nPRENOM MOHAMED\n09123456", "ratio": 1.58, "attendu": "cin", "qualite": "propre", "split": "test"}
+{"id": "dt-003", "texte": "الجمهورية التونسية بطاقة تعريف وطنية اللقب الاسم تاريخ الولادة مكانها صفاقس", "ratio": 1.6, "attendu": "cin", "qualite": "propre", "split": "dev"}
+{"id": "dt-004", "texte": "IDENTITE NATIONALE\nاللقب\nالاسم\n07654321", "ratio": 1.55, "attendu": "cin", "qualite": "degrade", "split": "test"}
+{"id": "dt-005", "texte": "بطاقة تعريف وطنيه\nاللقب بوعزيزي\nالاسم فاطمة", "ratio": 1.58, "attendu": "cin", "qualite": "degrade", "split": "dev"}
+{"id": "dt-006", "texte": "CARIE DIDENTITE NATIONAIE\nN0M BEN SALEM", "ratio": 1.58, "attendu": "cin", "qualite": "degrade", "split": "test"}
+{"id": "dt-007", "texte": "CARTE GRISE\nIMMATRICULATION 123 TU 4567\n(D.1) PEUGEOT\n(D.3) 208\n(P.3) DIESEL\n(Q) 7\nCHASSIS VF3CC8HR0KW123456\nMISE EN CIRCULATION 12/05/2019", "ratio": 1.42, "attendu": "carte_grise", "qualite": "propre", "split": "dev"}
+{"id": "dt-008", "texte": "CERTIFICAT D'IMMATRICULATION\nVEHICULE\nGENRE VP\nCARROSSERIE BERLINE\n(D.1) RENAULT\n(E) VF1RFA00567890123", "ratio": 0.72, "attendu": "carte_grise", "qualite": "propre", "split": "test"}
+{"id": "dt-009", "texte": "بطاقة رمادية\nIMMATRICULATION 89 TU 1234\nPUISSANCE 6\nCHASSIS JN1TANT31U0123456", "ratio": 1.4, "attendu": "carte_grise", "qualite": "propre", "split": "dev"}
+{"id": "dt-010", "texte": "CARTE GRISE MISE EN CIRCULATION 03/2017 CARROSSERIE BREAK VEHICULE GENRE VP", "ratio": 1.45, "attendu": "carte_grise", "qualite": "propre", "split": "test"}
+{"id": "dt-011", "texte": "CARIE GRSE\nIMMATRICUIATION 45 TU 998\nPUISSANCE 5", "ratio": 1.4, "attendu": "carte_grise", "qualite": "degrade", "split": "dev"}
+{"id": "dt-012", "texte": "CERTIFICAT\nVEHICULE\nGENRE", "ratio": 1.4, "attendu": "carte_grise", "qualite": "degrade", "split": "test"}
+{"id": "dt-013", "texte": "PERMIS DE CONDUIRE\nرخصة سياقة\nCATEGORIE B\nDELIVRE LE 04/06/2015\nBEN AMOR SAMI", "ratio": 1.58, "attendu": "permis", "qualite": "propre", "split": "dev"}
+{"id": "dt-014", "texte": "REPUBLIQUE TUNISIENNE\nPERMIS DE CONDUIRE\nDRIVING LICENCE\nCATÉGORIE B C\nأصناف", "ratio": 1.6, "attendu": "permis", "qualite": "propre", "split": "test"}
+{"id": "dt-015", "texte": "رخصة سياقة\nأصناف ب\nتاريخ التسليم 2018", "ratio": 1.58, "attendu": "permis", "qualite": "propre", "split": "dev"}
+{"id": "dt-016", "texte": "PERMIS\nCATEGORIE A1\nN 2015/12345", "ratio": 1.57, "attendu": "permis", "qualite": "degrade", "split": "test"}
+{"id": "dt-017", "texte": "PERMS DE CONDURE\nCATEGORE B", "ratio": 1.58, "attendu": "permis", "qualite": "degrade", "split": "dev"}
+{"id": "dt-018", "texte": "DRIVING LICENCE CATEGORIE B أصناف", "ratio": 1.6, "attendu": "permis", "qualite": "degrade", "split": "test"}
+{"id": "dt-019", "texte": "VIGNETTE\nTAXE DE CIRCULATION\nمعلوم الجولان\nANNEE 2026\n123 TU 4567", "ratio": 0.75, "attendu": "vignette", "qualite": "propre", "split": "dev"}
+{"id": "dt-020", "texte": "الأداء على وسائل النقل\nمعلوم الجولان\nVIGNETTE 2025", "ratio": 0.8, "attendu": "vignette", "qualite": "propre", "split": "test"}
+{"id": "dt-021", "texte": "VIGNETTE TAXE DE CIRCULATION MONTANT 120 DT", "ratio": 0.7, "attendu": "vignette", "qualite": "propre", "split": "dev"}
+{"id": "dt-022", "texte": "VIGNEIIE\nTAXE CIRCULATION", "ratio": 0.75, "attendu": "vignette", "qualite": "degrade", "split": "test"}
+{"id": "dt-023", "texte": "CONSTAT AMIABLE D'ACCIDENT AUTOMOBILE\nVEHICULE A\nVEHICULE B\nCROQUIS DE L'ACCIDENT\nCIRCONSTANCES\nASSURE", "ratio": 0.71, "attendu": "constat", "qualite": "propre", "split": "dev"}
+{"id": "dt-024", "texte": "CONSTAT AMIABLE\nتصريح بالحادث\nCROQUIS\nDATE 14/02/2026", "ratio": 0.7, "attendu": "constat", "qualite": "propre", "split": "test"}
+{"id": "dt-025", "texte": "CONSTAT\nVEHICULE A ASSURE STAR\nVEHICULE B ASSURE GAT\nCIRCONSTANCES 12", "ratio": 0.72, "attendu": "constat", "qualite": "propre", "split": "dev"}
+{"id": "dt-026", "texte": "CONSTAT AMABLE\nCROOUIS\nVEHICUIE A", "ratio": 0.7, "attendu": "constat", "qualite": "degrade", "split": "test"}
+{"id": "dt-027", "texte": "FACTURE N 2026-0142\nMONTANT HORS TAXE 850,000\nT.V.A 19%\nTOTAL TTC 1011,500\nREGLEMENT PAR VIREMENT", "ratio": 0.7, "attendu": "facture", "qualite": "propre", "split": "dev"}
+{"id": "dt-028", "texte": "FACTURE\nفاتورة\nTOTAL 450 DT\nTVA 19", "ratio": 0.72, "attendu": "facture", "qualite": "propre", "split": "test"}
+{"id": "dt-029", "texte": "FACTURE GARAGE EL AMEN\nMONTANT 1250 DT\nTTC\nREGLEMENT ESPECES", "ratio": 0.7, "attendu": "facture", "qualite": "propre", "split": "dev"}
+{"id": "dt-030", "texte": "FACIURE\nT0TAL 320", "ratio": 0.7, "attendu": "facture", "qualite": "degrade", "split": "test"}
+{"id": "dt-031", "texte": "Bonjour, voici la photo de mon chat", "ratio": 1.33, "attendu": "autre", "qualite": "propre", "split": "dev"}
+{"id": "dt-032", "texte": "", "ratio": 1.0, "attendu": "autre", "qualite": "vide", "split": "test"}
+{"id": "dt-033", "texte": "azerty qsdfgh wxcvbn 12345", "ratio": 1.0, "attendu": "autre", "qualite": "bruit", "split": "dev"}
+{"id": "dt-034", "texte": "RELEVE BANCAIRE\nSOLDE AU 31/12\nCOMPTE 12345678901234567890", "ratio": 0.7, "attendu": "autre", "qualite": "propre", "split": "test"}
+{"id": "dt-035", "texte": "ORDONNANCE MEDICALE\nDOCTEUR BEN YOUSSEF\nPARACETAMOL 1G", "ratio": 0.7, "attendu": "autre", "qualite": "propre", "split": "dev"}
+{"id": "dt-036", "texte": "PASSEPORT\nجواز سفر\nREPUBLIQUE TUNISIENNE\nN A123456", "ratio": 0.72, "attendu": "autre", "qualite": "piege", "split": "test"}
