@@ -1,147 +1,175 @@
-# BrokerPro IA — Plateforme de Courtage en Assurance
+# BrokerPro IA
 
-SaaS multi-agents IA pour le marché tunisien. Toutes les primes sont en **DT (Dinars Tunisiens)**.
+Plateforme de courtage en assurance (auto et voyage) pour le marché tunisien : un client décrit
+son besoin dans un chat, compare les offres de plusieurs compagnies, obtient un devis, dépose ses
+pièces, paie et signe. Un conseiller valide les étapes sensibles. Toutes les primes sont en
+**dinars tunisiens (DT)**.
 
-## Stack
+> Projet de démonstration : les compagnies, primes, comptes et paiements du jeu de données sont
+> fictifs. À ne pas exposer sur Internet en l'état (voir [Limites connues](#limites-connues)).
+
+## Sommaire
+
+- [Fonctionnalités](#fonctionnalités)
+- [Architecture](#architecture)
+- [Démarrage rapide](#démarrage-rapide)
+- [Configuration](#configuration)
+- [Agents IA](#agents-ia)
+- [Parcours client](#parcours-client)
+- [API](#api)
+- [Tests](#tests) et [évaluation de l'IA](#évaluation-de-lia)
+- [Limites connues](#limites-connues)
+
+## Fonctionnalités
+
+- **Chat multi-agents** : 6 agents spécialisés, routage par règles pondérées avec repli LLM.
+- **Tarification déterministe** : primes, score de risque et justification DDA sont calculés par
+  du code, jamais par le LLM.
+- **Comparatif** des offres de 5 compagnies, filtré selon la couverture demandée.
+- **OCR 100 % local** des pièces (français et arabe) : les données lues restent des suggestions
+  jusqu'à leur validation par un conseiller.
+- **Devis et polices en PDF**, signature double (client et conseiller).
+- **Espaces** client, conseiller et administrateur ; alertes d'échéance automatiques.
+- **Évaluation de l'IA** : corpus annotés, intervalles de confiance et seuils de non-régression.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    U[Client / Conseiller / Admin] --> F[Frontend React + Vite]
+    F -->|/api/v1| B[Backend FastAPI]
+    B --> M[(MongoDB)]
+    B --> R[Routage et 6 agents IA]
+    R --> O[OpenRouter - LLM]
+    B --> T[Tarification, scoring, DDA]
+    B --> C[OCR local : OpenCV + Tesseract]
+    B --> P[PDF : Apps Script ou reportlab]
+```
 
 | Composant | Technologie |
 |-----------|-------------|
-| Backend | FastAPI 0.111 + Beanie ODM (MongoDB Atlas) |
-| Frontend | React 18 + Vite + CSS Glassmorphism |
-| IA | 6 agents via OpenRouter (Llama 3.1 8B Instruct) |
-| KYC | OCR local de la CIN (suggestions) + validation par un conseiller — Veriff **non intégré** |
-| PDF | Google Apps Script (primaire) + reportlab (fallback) |
-| OCR | 100 % local : OpenCV + Tesseract (fra + ara) via pytesseract — aucun appel réseau |
-| Scheduler | APScheduler |
-| Rate limiting | SlowAPI |
+| Backend | Python 3.11, FastAPI 0.111, Beanie ODM |
+| Base de données | MongoDB (Atlas ou local) |
+| Frontend | React 18, Vite 5, Axios |
+| LLM | OpenRouter, Llama 3.1 8B Instruct par défaut |
+| OCR | OpenCV et Tesseract 5 (`fra` et `ara`), sans appel réseau |
+| PDF | Google Apps Script, repli sur reportlab |
+| Planification | APScheduler (contrôle des échéances toutes les heures) |
+| Sécurité | JWT, bcrypt, limitation de débit SlowAPI |
 
 ## Démarrage rapide
 
-### 1. Configuration
+**Prérequis** : une base MongoDB, une clé [OpenRouter](https://openrouter.ai), et soit Docker, soit
+Python 3.11, Node.js 20 et Tesseract 5.
 
 ```bash
-cp backend/.env.example backend/.env
-# Éditer backend/.env avec vos clés API
+git clone https://github.com/irisimpact2026-pixel/broker-pro.git
+cd broker-pro
+cp backend/.env.example backend/.env    # puis renseigner les valeurs
 ```
 
-Variables obligatoires :
-```env
-MONGODB_URL=mongodb+srv://user:password@cluster.mongodb.net/brokerpro_v4
-DATABASE_NAME=brokerpro_v4
-
-JWT_SECRET=une-chaine-aleatoire-de-32-caracteres-minimum
-
-OPENROUTER_API_KEY=sk-or-v1-...
-OPENROUTER_MODEL=meta-llama/llama-3.1-8b-instruct
-
-APPS_SCRIPT_URL=https://script.google.com/macros/s/YOUR_SCRIPT_ID/exec
-```
-
-Variables optionnelles :
-```env
-TESSERACT_CMD=          # chemin du binaire Tesseract s'il n'est pas dans le PATH
-UPLOAD_DIR=./uploads
-MAX_UPLOAD_SIZE_MB=5
-ALLOWED_ORIGINS=http://localhost:3001,http://localhost:5173
-ENVIRONMENT=development
-```
-
-### 2. Avec Docker (recommandé)
+### Avec Docker
 
 ```bash
-# Développement — hot-reload, ports 8000 / 3000
-docker-compose -f docker-compose.dev.yml up --build
-
-# Production — ports 8001 / 3001
-docker-compose up --build
+docker compose up --build
 ```
 
-### 3. Sans Docker
+### Sans Docker
 
-**Backend :**
+Le proxy de Vite vise le port **8001** : le backend doit y écouter.
+
 ```bash
+# Terminal 1 : backend
 cd backend
-pip install -r requirements.txt   # inclut pytesseract 0.3.13 et pytest-asyncio 0.24.0
-uvicorn app.main:app --reload --port 8000
-```
+pip install -r requirements.txt
+uvicorn app.main:app --reload --port 8001
 
-**OCR (Tesseract) :** `pytesseract` n'est qu'une interface ; le binaire Tesseract 5 doit être
-installé sur la machine, avec les langues `fra` et `ara` :
-- Debian/Ubuntu : `apt install tesseract-ocr tesseract-ocr-fra tesseract-ocr-ara`
-- Windows : installeur UB Mannheim, puis `TESSERACT_CMD=C:\Program Files\Tesseract-OCR	esseract.exe`
-  dans `backend/.env` si le binaire n'est pas dans le PATH.
-
-Sans Tesseract, l'upload fonctionne mais chaque pièce est marquée `ocr_status: "error"` ;
-le conseiller saisit alors les données à la main.
-
-**Frontend :**
-```bash
+# Terminal 2 : frontend
 cd frontend
 npm install
 npm run dev
 ```
 
-### 4. Seed des données démo
+Tesseract s'installe à part :
 
-À exécuter dans l'ordre :
+- Debian / Ubuntu : `apt install tesseract-ocr tesseract-ocr-fra tesseract-ocr-ara`
+- Windows : installeur UB Mannheim avec les langues `fra` et `ara`, puis
+  `TESSERACT_CMD=C:\Program Files\Tesseract-OCR\tesseract.exe` dans `backend/.env` si le binaire
+  n'est pas dans le PATH.
+
+Sans Tesseract, le dépôt de pièces fonctionne, mais chacune est marquée `ocr_status: "error"` et le
+conseiller saisit les données à la main.
+
+### Données de démonstration
 
 ```bash
 cd backend
-
-# 1. Compagnies, offres et comptes démo (à lancer en premier)
-python -m scripts.seed_atlas
-
-# 2. Données transactionnelles — contrats, paiements
-python -m scripts.generate_demo_data
+python -m scripts.seed_atlas            # 1. compagnies, offres et comptes
+python -m scripts.generate_demo_data    # 2. contrats et paiements
 ```
 
-> `seed_compagnies.py` est disponible pour réinitialiser uniquement les compagnies (non-destructif).
+Avec Docker, préfixer chaque commande par `docker compose exec backend` depuis la racine.
+`scripts/seed_compagnies.py` recharge uniquement les compagnies.
 
-## Comptes démo
-
-| Rôle | Email | Mot de passe |
+| Rôle | Email | Mot de passe (démo uniquement) |
 |------|-------|--------------|
 | Admin | admin@brokerpro.tn | Admin2024! |
 | Conseiller | conseiller@brokerpro.tn | Conseiller2024! |
 | Client | client@brokerpro.tn | Client2024! |
 
-## Accès
+### Accès
 
-| Service | URL |
-|---------|-----|
-| Frontend (dev) | http://localhost:3000 |
-| API Swagger (dev) | http://localhost:8000/docs |
-| Frontend (prod) | http://localhost:3001 |
-| API (prod) | http://localhost:8001/docs |
-| Health check | http://localhost:8000/health |
+| Service | Docker | Sans Docker |
+|---------|--------|-------------|
+| Application | http://localhost:3001 | http://localhost:3000 |
+| Documentation Swagger | http://localhost:8001/docs | http://localhost:8001/docs |
+| État du service | http://localhost:8001/ | http://localhost:8001/ |
+| Métriques | http://localhost:8001/metrics | http://localhost:8001/metrics |
 
-## Architecture des 6 agents IA
+`/metrics` expose les compteurs de requêtes, les temps de réponse et les taux d'erreur, en mémoire.
 
-Le routage est basé sur des regex appliquées au message entrant (`INTENT_ROUTING` dans `backend/app/services/agent.py`).
+## Configuration
 
-| Agent | Déclencheurs | Rôle |
-|-------|--------------|------|
-| Agent 1 | salut, bonjour, aide, comment | Conseiller client — guide le workflow 8 étapes |
-| Agent 2 | comparer, quelle offre, meilleur | Comparateur marché (conformité DDA) |
-| Agent 3 | prime, tarif, combien, coût | Tarification et scoring risque |
-| Agent 4 | devis, police, signer, documents | Génération de devis et gestion des contrats |
-| Agent 5 | échéance, renouvellement, expir | Suivi proactif et relances (APScheduler) |
-| Agent 6 | rapport, statistiques, bilan | Reporting (conseiller / admin) |
+Variables de `backend/.env` (modèle : [backend/.env.example](backend/.env.example)) :
 
-Chaque agent reçoit le contexte complet : profil client, catalogue d'offres, contrats, échéances, données de reporting et rôle utilisateur.
+| Variable | Rôle |
+|----------|------|
+| `MONGODB_URL`, `DATABASE_NAME` | Connexion MongoDB |
+| `JWT_SECRET` | Clé de signature des jetons, 32 caractères aléatoires au minimum |
+| `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` | Accès au LLM |
+| `ROUTAGE_LLM_ACTIVE` | `false` pour un routage uniquement par règles (défaut : `true`) |
+| `APPS_SCRIPT_URL` | Génération PDF ; vide = reportlab. Voir [le guide](google_apps_script/README_GOOGLE_SETUP.md) |
+| `TESSERACT_CMD` | Chemin de Tesseract s'il n'est pas dans le PATH |
+| `UPLOAD_DIR`, `MAX_UPLOAD_SIZE_MB` | Stockage des pièces déposées |
+| `ALLOWED_ORIGINS` | Origines CORS, séparées par des virgules |
 
-## Workflow client 8 étapes
+Ne commitez jamais `backend/.env` : il est ignoré par Git.
 
-| Étape | Composant | Description |
-|-------|-----------|-------------|
-| 1 | `ClientView` | Connexion et identification |
-| 2 | `Step2VehiculeForm` | Collecte des informations véhicule |
-| 3 | `Step3Tarification` | Sélection de la couverture et calcul de prime |
-| 4 | `Step4Comparatif` | Comparaison des offres du marché |
-| 5 | `Step5Devis` | Révision et validation du devis (PDF Google Apps Script) |
-| 6 | `Step6KYC` | Vérification d'identité : OCR local de la CIN (suggestions), puis validation par le conseiller |
-| 7 | `Step7Paiement` | Paiement de la prime |
-| 8 | `Step8Contrat` | Signature double (client + conseiller) et remise de la police |
+## Agents IA
+
+Chaque message reçoit un score par agent, somme des poids des motifs reconnus (`INTENT_ROUTING` dans
+[agent.py](backend/app/services/agent.py)). Le score le plus élevé l'emporte ; si aucun motif ne
+correspond, un second niveau interroge le LLM, avec l'agent 1 en dernier repli.
+
+| Agent | Rôle | Exemples de déclencheurs |
+|-------|------|--------------------------|
+| 1 | Accueil et orientation | bonjour, aide, créer un compte |
+| 2 | Comparaison et recommandation | comparer, meilleur, catalogue |
+| 3 | Collecte des données et tarification | tarif, prix, bonus-malus, voyage |
+| 4 | Documents et souscription | devis, signer, je prends |
+| 5 | Échéances et renouvellement | échéance, renouvellement, rappel |
+| 6 | Reporting | rapport, statistiques, bilan |
+
+## Parcours client
+
+1. Connexion
+2. Collecte des informations (véhicule ou voyage), par le chat ou par formulaire
+3. Tarification
+4. Choix d'une offre dans le comparatif
+5. Devis
+6. Dépôt des pièces et vérification d'identité
+7. Paiement
+8. Signature du client et du conseiller, puis remise de la police
 
 ## Vérification d'identité (KYC)
 
@@ -158,7 +186,7 @@ Chaque agent reçoit le contexte complet : profil client, catalogue d'offres, co
 Veriff n'est pas intégré : les variables `VERIFF_*` de `.env.example` et les champs
 `kyc_provider` / `kyc_reference` du modèle `User` sont réservés et ne sont lus par aucun code.
 
-## Endpoints API
+## API
 
 Préfixe : `/api/v1`
 
@@ -179,35 +207,28 @@ Préfixe : `/api/v1`
 ## Structure du projet
 
 ```
-app4/
+broker-pro/
 ├── backend/
 │   ├── app/
-│   │   ├── api/v1/          # 12 sous-routeurs FastAPI
-│   │   ├── core/            # Config, sécurité, dépendances
-│   │   ├── db/              # Connexion MongoDB
-│   │   ├── models/          # Schémas Beanie (schemas.py)
-│   │   └── services/        # agent.py, ocr_service.py, pdf, kyc
-│   ├── scripts/             # seed_atlas.py, generate_demo_data.py
-│   ├── tests/               # Suite pytest
-│   ├── Dockerfile
-│   ├── requirements.txt
-│   └── .env.example
-├── frontend/
-│   ├── src/
-│   │   ├── components/      # 10 composants + steps/ (7 étapes)
-│   │   ├── api/             # Client Axios (index.js)
-│   │   ├── contexts/        # AuthContext
-│   │   └── App.jsx          # Routage par rôle
-│   ├── Dockerfile
-│   └── nginx.conf
-├── google_apps_script/
-│   ├── Code.gs              # Générateur PDF par template
-│   └── README_GOOGLE_SETUP.md
-├── docker-compose.yml       # Production
-└── docker-compose.dev.yml   # Développement
+│   │   ├── api/v1/        # Routes FastAPI
+│   │   ├── core/          # Configuration, sécurité, dépendances
+│   │   ├── db/            # Connexion MongoDB
+│   │   ├── models/        # Documents Beanie
+│   │   └── services/      # Agents, garde-fous, collecte, OCR, PDF, planificateur
+│   ├── eval/              # Évaluation de l'IA : corpus, runners, rapports
+│   ├── scripts/           # Données de démonstration
+│   └── tests/             # Tests fonctionnels
+├── frontend/src/
+│   ├── api/               # Client Axios
+│   ├── components/        # Vues client, conseiller, admin ; chat et formulaires
+│   ├── contexts/          # Authentification
+│   └── utils/             # Logique partagée et ses tests
+├── google_apps_script/    # Générateur PDF
+├── docker-compose.yml
+└── docker-compose.dev.yml
 ```
 
-## Données de démonstration
+## Catalogue de démonstration
 
 Le seed crée 5 compagnies tunisiennes avec leurs offres :
 
@@ -284,13 +305,19 @@ Le rapport complet — matrices de confusion, intervalles de confiance, analyse
 d'erreurs et comparaison à deux systèmes de référence — est régénéré dans
 `backend/eval/rapports/dernier.md`.
 
-## Configuration PDF (Google Apps Script)
+Les empreintes de commit citées dans les rapports et le registre des bugs renvoient à l'historique
+de travail d'origine ; elles ne correspondent pas toutes à celles de ce dépôt.
 
-Voir [google_apps_script/README_GOOGLE_SETUP.md](google_apps_script/README_GOOGLE_SETUP.md)
+## Limites connues
 
-## Monitoring
-
-Le backend expose des métriques en mémoire accessibles via l'endpoint `/health` :
-- Uptime, compteurs de requêtes, temps de réponse (avg / min / max)
-- Taux d'erreurs 4xx et 5xx séparés
-- Top 10 des chemins les plus sollicités
+- **Pièces déposées** : `/uploads` est servi en statique, sans authentification. À protéger avant
+  tout usage avec de vraies données personnelles.
+- **Comptes de démonstration** : mots de passe publics, à supprimer hors démonstration.
+- **`docker-compose.dev.yml`** : le proxy de Vite vise `localhost:8001`, injoignable depuis le
+  conteneur frontend, et `VITE_API_URL` n'est lue par aucun code. Utiliser `docker-compose.yml` ou
+  le lancement sans Docker.
+- **LLM** : sur le corpus de test, 32 % des attaques passent encore la chaîne complète avec
+  Llama 3.1 8B (n = 24), et 6 demandes légitimes piégeuses sur 10 sont refusées à tort. Détails :
+  [n4_test_final.md](backend/eval/rapports/n4_test_final.md).
+- **Corpus d'évaluation** synthétiques et de taille réduite : lire les résultats avec leurs
+  intervalles de confiance.

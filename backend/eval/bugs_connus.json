@@ -152,8 +152,8 @@
       "id": "B22",
       "description": "Les composants frontend/src/components/steps/ (Step2…Step8, dont Step6Devis.jsx qui n'envoie que des champs véhicule) ne sont importés nulle part : code mort, à supprimer ou à rebrancher.",
       "source": "lecture du code",
-      "statut": "ouvert",
-      "commit": null
+      "statut": "corrigé",
+      "commit": "487a175"
     }
   ]
 }
