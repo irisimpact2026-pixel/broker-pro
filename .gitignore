@@ -49,3 +49,8 @@ backend/uploads/
 
 # Rapports d'évaluation horodatés (seul dernier.md est suivi)
 backend/eval/rapports/rapport-*
+
+# Documents internes, hors du dépôt public
+docs/
+*.pptx
+FOR=API=ASSUR.txt
